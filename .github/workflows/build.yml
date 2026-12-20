@@ -143,6 +143,10 @@ jobs:
             || { echo "CONFIG_MODULE_SIG_PROTECT must not replace FORCE"; exit 1; }
           grep -q '^CONFIG_KPROBES=y' "$DEFCONFIG" \
             || { echo "CONFIG_KPROBES is required by KernelSU-Next"; exit 1; }
+          grep -q '^CONFIG_KPROBE_EVENTS=y' "$DEFCONFIG" \
+            || { echo "CONFIG_KPROBE_EVENTS is required by KernelSU-Next"; exit 1; }
+          grep -q '^CONFIG_KSU_KPROBE_HOOKS=y' "$DEFCONFIG" \
+            || { echo "CONFIG_KSU_KPROBE_HOOKS is required by KernelSU-Next"; exit 1; }
           grep -q '^CONFIG_EXT4_FS=y' "$DEFCONFIG" \
             || { echo "CONFIG_EXT4_FS is required by KernelSU-Next"; exit 1; }
 
@@ -160,24 +164,27 @@ jobs:
         working-directory: kernel
         run: |
           set -euo pipefail
-          # Device defconfigs disable MODULE_SIG_ALL; FORCE requires those
-          # modules to be signed.
+          # Apply the required KernelSU-Next and module-signing options to both
+          # the GKI defconfig and each device defconfig so final .config files
+          # cannot silently drop them during defconfig merging.
           while IFS= read -r -d '' f; do
-            tmp="$(mktemp)"
-            awk '
-              BEGIN { done = 0 }
-              /^CONFIG_MODULE_SIG_ALL=/ {
-                if (!done) { print "CONFIG_MODULE_SIG_ALL=y"; done = 1 }
-                next
-              }
-              /^# CONFIG_MODULE_SIG_ALL is not set$/ {
-                if (!done) { print "CONFIG_MODULE_SIG_ALL=y"; done = 1 }
-                next
-              }
-              { print }
-              END { if (!done) print "CONFIG_MODULE_SIG_ALL=y" }
-            ' "$f" > "$tmp"
-            mv "$tmp" "$f"
+            apply_config() {
+              local line="$1"
+              local key="${line%%=*}" value="${line#*=}"
+              if grep -q "^$key=" "$f"; then
+                sed -i "s|^$key=.*|$key=$value|g" "$f"
+              elif grep -q "^# $key is not set" "$f"; then
+                sed -i "s|^# $key is not set|$key=$value|g" "$f"
+              else
+                echo "$key=$value" >> "$f"
+              fi
+            }
+            configs='CONFIG_KPROBES=y
+            CONFIG_KPROBE_EVENTS=y
+            CONFIG_KSU_KPROBE_HOOKS=y
+            CONFIG_KSU=y
+            CONFIG_MODULE_SIG_ALL=y'
+            while IFS= read -r line; do apply_config "$line"; done <<< "$configs"
           done < <(find private/devices/google -type f -name '*_defconfig' -print0)
 
           for d in private/devices/google/*/; do
@@ -251,10 +258,14 @@ jobs:
             || { echo "CONFIG_MODULE_SIG_FORCE is not enabled"; exit 1; }
           grep -q '^CONFIG_MODULE_SIG_ALL=y' "$config" \
             || { echo "CONFIG_MODULE_SIG_ALL is not enabled"; exit 1; }
-          grep -q '^CONFIG_KSU=y' "$config"
-          grep -q '^CONFIG_KPROBES=y' "$config"
-          grep -q '^CONFIG_KPROBE_EVENTS=y' "$config"
-          grep -q '^CONFIG_KSU_KPROBE_HOOKS=y' "$config"
+          grep -q '^CONFIG_KSU=y' "$config" \
+            || { echo "CONFIG_KSU is not enabled"; exit 1; }
+          grep -q '^CONFIG_KPROBES=y' "$config" \
+            || { echo "CONFIG_KPROBES is not enabled"; exit 1; }
+          grep -q '^CONFIG_KPROBE_EVENTS=y' "$config" \
+            || { echo "CONFIG_KPROBE_EVENTS is not enabled"; exit 1; }
+          grep -q '^CONFIG_KSU_KPROBE_HOOKS=y' "$config" \
+            || { echo "CONFIG_KSU_KPROBE_HOOKS is not enabled"; exit 1; }
 
           unsigned=0
           for f in out/${{ inputs.device }}/dist/*.ko; do
