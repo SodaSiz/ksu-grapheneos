@@ -333,26 +333,6 @@ fi
 
 cd "$KERNEL"
 
-# Device defconfigs disable MODULE_SIG_ALL; enable it so vendor modules are
-# signed under FORCE.
-while IFS= read -r -d '' f; do
-    tmp="$(mktemp)"
-    awk '
-        BEGIN { done = 0 }
-        /^CONFIG_MODULE_SIG_ALL=/ {
-            if (!done) { print "CONFIG_MODULE_SIG_ALL=y"; done = 1 }
-            next
-        }
-        /^# CONFIG_MODULE_SIG_ALL is not set$/ {
-            if (!done) { print "CONFIG_MODULE_SIG_ALL=y"; done = 1 }
-            next
-        }
-        { print }
-        END { if (!done) print "CONFIG_MODULE_SIG_ALL=y" }
-    ' "$f" > "$tmp"
-    mv "$tmp" "$f"
-done < <(find private/devices/google -type f -name '*_defconfig' -print0)
-
 for d in private/devices/google/*/; do
     [ -e "$d/.git" ] || continue
     [ -n "$(git -C "$d" status --porcelain)" ] || continue

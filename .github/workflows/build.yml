@@ -164,29 +164,6 @@ jobs:
         working-directory: kernel
         run: |
           set -euo pipefail
-          # Apply the required KernelSU-Next and module-signing options to both
-          # the GKI defconfig and each device defconfig so final .config files
-          # cannot silently drop them during defconfig merging.
-          while IFS= read -r -d '' f; do
-            apply_config() {
-              local line="$1"
-              local key="${line%%=*}" value="${line#*=}"
-              if grep -q "^$key=" "$f"; then
-                sed -i "s|^$key=.*|$key=$value|g" "$f"
-              elif grep -q "^# $key is not set" "$f"; then
-                sed -i "s|^# $key is not set|$key=$value|g" "$f"
-              else
-                echo "$key=$value" >> "$f"
-              fi
-            }
-            configs='CONFIG_KPROBES=y
-            CONFIG_KPROBE_EVENTS=y
-            CONFIG_KSU_KPROBE_HOOKS=y
-            CONFIG_KSU=y
-            CONFIG_MODULE_SIG_ALL=y'
-            while IFS= read -r line; do apply_config "$line"; done <<< "$configs"
-          done < <(find private/devices/google -type f -name '*_defconfig' -print0)
-
           for d in private/devices/google/*/; do
             [ -e "$d/.git" ] || continue
             [ -n "$(git -C "$d" status --porcelain)" ] || continue

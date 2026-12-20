@@ -23,6 +23,41 @@ def patch(rel, old, new, marker):
     return True
 
 
+def enable_device_config_options():
+    options = [
+        "CONFIG_KPROBES=y",
+        "CONFIG_KPROBE_EVENTS=y",
+        "CONFIG_KSU_KPROBE_HOOKS=y",
+        "CONFIG_KSU=y",
+        "CONFIG_MODULE_SIG_ALL=y",
+    ]
+    keys = tuple(option.split("=", 1)[0] for option in options)
+    changed = 0
+    defconfigs = sorted((root / "private/devices/google").rglob("*_defconfig"))
+    if not defconfigs:
+        sys.exit("no device defconfigs found")
+
+    for p in defconfigs:
+        original = p.read_text()
+        normalized = []
+        for line in original.splitlines():
+            stripped = line.strip()
+            if any(
+                stripped.startswith(f"{key}=")
+                or stripped == f"# {key} is not set"
+                for key in keys
+            ):
+                continue
+            normalized.append(line)
+        normalized.extend(options)
+        new = "\n".join(normalized) + "\n"
+        if original != new:
+            p.write_text(new)
+            changed += 1
+
+    return changed
+
+
 # The kernel_build rule exposes implicit outputs as filegroups.
 key_label = '"//common/ack:kernel_aarch64/certs/signing_key.pem"'
 patch(
@@ -44,5 +79,7 @@ patch(
     '"$(sig-key)" $@ \\\n',
     marker='"$(sig-key)" "$(sig-key)"',
 )
+
+enable_device_config_options()
 
 print(f"kernel patches applied to {root}")
