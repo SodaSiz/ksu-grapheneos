@@ -37,4 +37,4 @@ jobs:
       lto: ${{ inputs.lto || 'thin' }}
       ksu_ref: ${{ inputs.ksu_ref || 'v3.4.2' }}
       anykernel: ${{ inputs.anykernel || false }}
-      kernel_branch: "2026120800"
+      kernel_branch: "17-qpr2"
