@@ -27,11 +27,13 @@ def enable_device_config_options():
     options = [
         "CONFIG_KPROBES=y",
         "CONFIG_KPROBE_EVENTS=y",
-        "CONFIG_KSU_KPROBE_HOOKS=y",
         "CONFIG_KSU=y",
         "CONFIG_MODULE_SIG_ALL=y",
     ]
     keys = tuple(option.split("=", 1)[0] for option in options)
+    # CONFIG_KSU_KPROBE_HOOKS was a stale/non-existent symbol. Remove it if
+    # present in a defconfig rather than carrying it into the build.
+    keys += ("CONFIG_KSU_KPROBE_HOOKS",)
     changed = 0
     defconfigs = sorted((root / "private/devices/google").rglob("*_defconfig"))
     if not defconfigs:
