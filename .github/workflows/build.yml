@@ -154,6 +154,9 @@ jobs:
             || { echo "failed to disable check_defconfig"; exit 1; }
           git diff --stat
 
+      - name: Patch KernelSU-Next for MTE (GrapheneOS)
+        run: python3 scripts/ksu-mte-fix.py kernel/aosp/KernelSU-Next/kernel
+
       - name: Apply Kleaf module signing patches
         run: python3 scripts/kernel-patches.py kernel
 
