@@ -39,3 +39,25 @@ jobs:
           set -euo pipefail
           python3 scripts/check-susfs-four-files.py kernel
           bash scripts/check-susfs-kernel-patch.sh --check kernel
+
+  ksu-preflight:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+        with:
+          ref: test/susfs-android14-6.1
+
+      - name: Clone pinned KernelSU-Next v3.4.2
+        run: |
+          set -euo pipefail
+          git clone --depth=1 --branch v3.4.2 https://github.com/KernelSU-Next/KernelSU-Next.git kernelsu
+          git -C kernelsu rev-parse HEAD
+
+      - name: Check and apply staged KernelSU patches
+        run: |
+          set -euo pipefail
+          git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
+          git -C kernelsu apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
+          git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0002-ksu-susfs-reboot-task-work.patch"
