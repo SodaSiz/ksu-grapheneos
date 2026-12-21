@@ -1,0 +1,118 @@
+name: SUSFS full ACK audit snapshot
+
+on:
+  push:
+    branches:
+      - test/susfs-android14-6.1
+    paths:
+      - .github/workflows/susfs-ack-audit.yml
+      - patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+
+      - name: Clone GrapheneOS and pin exact ACK revision
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://gitlab.com/grapheneos/kernel_pixel_6.1.git -b 17-qpr2 --recurse-submodules --shallow-submodules --depth=1 kernel
+          git -C kernel/common/ack rev-parse --is-inside-work-tree
+          git -C kernel/common/ack fetch --depth=1 origin 58e2963982f1f77af389a47c9c6eb726df1d197e
+          git -C kernel/common/ack checkout --detach 58e2963982f1f77af389a47c9c6eb726df1d197e
+          test "$(git -C kernel/common/ack rev-parse HEAD)" = "58e2963982f1f77af389a47c9c6eb726df1d197e"
+
+      - name: Collect every file touched by the SUSFS v2.4.0 patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/susfs-ack-audit"
+          mkdir -p "$out/source"
+          files=(
+            block/ioprio.c
+            drivers/input/input.c
+            fs/Makefile
+            fs/exec.c
+            fs/namei.c
+            fs/namespace.c
+            fs/notify/fdinfo.c
+            fs/open.c
+            fs/proc/base.c
+            fs/proc/bootconfig.c
+            fs/proc/fd.c
+            fs/proc/task_mmu.c
+            fs/proc_namespace.c
+            fs/read_write.c
+            fs/readdir.c
+            fs/stat.c
+            fs/statfs.c
+            fs/super.c
+            kernel/kallsyms.c
+            kernel/reboot.c
+            kernel/sys.c
+            mm/memory.c
+            security/selinux/avc.c
+            security/selinux/hooks.c
+            security/selinux/selinuxfs.c
+            security/selinux/ss/services.c
+            security/selinux/status.c
+          )
+          for f in "${files[@]}"; do
+            test -f "kernel/common/ack/$f"
+            mkdir -p "$out/source/$(dirname "$f")"
+            cp "kernel/common/ack/$f" "$out/source/$f"
+          done
+          cp patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch "$out/"
+          {
+            echo "GrapheneOS repository: https://gitlab.com/grapheneos/kernel_pixel_6.1.git"
+            echo "GrapheneOS branch: 17-qpr2"
+            echo "GrapheneOS repository HEAD: $(git -C kernel rev-parse HEAD)"
+            echo "ACK path: kernel/common/ack"
+            echo "ACK pinned SHA: 58e2963982f1f77af389a47c9c6eb726df1d197e"
+            echo "ACK actual SHA: $(git -C kernel/common/ack rev-parse HEAD)"
+            echo "Patch source: patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch"
+            echo "Files archived: ${#files[@]}"
+            printf '%s\n' "${files[@]}"
+          } > "$out/SOURCE.txt"
+          (
+            cd "$out"
+            find source -type f -print0 | sort -z | xargs -0 sha256sum
+            sha256sum 50_add_susfs_in_gki-android14-6.1.patch
+          ) > "$out/SHA256SUMS"
+
+      - name: Check patch applicability and save complete report
+        shell: bash
+        run: |
+          set -u
+          report="$GITHUB_WORKSPACE/susfs-ack-audit/PATCH-CHECK.txt"
+          {
+            echo "ACK SHA: $(git -C kernel/common/ack rev-parse HEAD)"
+            echo "Patch: patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch"
+            echo
+            echo "=== git apply --stat ==="
+            (cd kernel/common/ack && git apply --stat "$GITHUB_WORKSPACE/patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch")
+            echo
+            echo "=== git apply --check ==="
+            if (cd kernel/common/ack && git apply --check "$GITHUB_WORKSPACE/patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch"); then
+              echo "RESULT: PASS"
+            else
+              status=$?
+              echo "RESULT: FAIL (exit $status)"
+            fi
+          } > "$report" 2>&1
+
+      - name: Upload complete targeted ACK audit snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: susfs-ack-audit-58e2963982f1
+          path: susfs-ack-audit/
+          if-no-files-found: error
+          retention-days: 14
