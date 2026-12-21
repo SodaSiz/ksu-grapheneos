@@ -1,0 +1,49 @@
+name: SUSFS GrapheneOS source snapshot
+
+on:
+  push:
+    branches:
+      - test/susfs-android14-6.1
+    paths:
+      - .github/workflows/susfs-grapheneos-snapshot.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+      - name: Clone GrapheneOS 17-qpr2 and pin ACK revision
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://gitlab.com/grapheneos/kernel_pixel_6.1.git -b 17-qpr2 --recurse-submodules --shallow-submodules --depth=1 kernel
+          test -d kernel/common/ack/.git
+          git -C kernel/common/ack fetch --depth=1 origin 58e2967982f1f77af7389a47c9e6eb726df1d197
+          git -C kernel/common/ack checkout --detach 58e2967982f1f77af7389a47c9e6eb726df1d197
+          test "$(git -C kernel/common/ack rev-parse HEAD)" = "58e2967982f1f77af7389a47c9e6eb726df1d197"
+          mkdir -p susfs-grapheneos-snapshot
+          for f in fs/exec.c fs/namespace.c fs/stat.c security/selinux/selinuxfs.c; do
+            mkdir -p "susfs-grapheneos-snapshot/$(dirname "$f")"
+            cp "kernel/common/ack/$f" "susfs-grapheneos-snapshot/$f"
+          done
+          {
+            echo "GrapheneOS branch: 17-qpr2"
+            echo "GrapheneOS repository HEAD: $(git -C kernel rev-parse HEAD)"
+            echo "ACK requested SHA: 58e2967982f1f77af7389a47c9e6eb726df1d197"
+            echo "ACK actual SHA: $(git -C kernel/common/ack rev-parse HEAD)"
+            echo "ACK submodule path: kernel/common/ack"
+          } > susfs-grapheneos-snapshot/SOURCE.txt
+          sha256sum susfs-grapheneos-snapshot/fs/exec.c susfs-grapheneos-snapshot/fs/namespace.c susfs-grapheneos-snapshot/fs/stat.c susfs-grapheneos-snapshot/security/selinux/selinuxfs.c > susfs-grapheneos-snapshot/SHA256SUMS
+      - name: Upload exact source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: susfs-grapheneos-ack-58e2967982f1
+          path: susfs-grapheneos-snapshot/
+          if-no-files-found: error
+          retention-days: 14
