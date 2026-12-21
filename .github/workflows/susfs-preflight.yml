@@ -8,6 +8,7 @@ on:
     paths:
       - "patches/susfs/**"
       - "scripts/check-susfs-kernel-patch.sh"
+      - "scripts/check-susfs-four-files.py"
       - ".github/workflows/susfs-preflight.yml"
 
 permissions:
@@ -36,4 +37,5 @@ jobs:
       - name: Dry-run SUSFS patch against GrapheneOS ACK
         run: |
           set -euo pipefail
+          python3 scripts/check-susfs-four-files.py kernel
           bash scripts/check-susfs-kernel-patch.sh --check kernel
