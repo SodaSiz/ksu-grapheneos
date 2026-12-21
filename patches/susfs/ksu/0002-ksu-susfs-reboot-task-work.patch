@@ -1,0 +1,218 @@
+From: ChatGPT porting work
+Subject: [PATCH 2/4] KernelSU-Next: defer SUSFS reboot commands to task_work
+
+Target: KernelSU-Next v3.4.2
+SUSFS ABI: v2.4.0, Trijal08/susfs4ksu@2a2b4bb2cd3ca6af8244cb281ea179255d3899b0
+
+The reboot kprobe pre-handler runs in probe context. SUSFS handlers call
+copy_from_user/copy_to_user and perform VFS operations, so they must not
+execute directly from the pre-handler. Queue the recognized root-only
+commands as task_work and return success from the arm64 syscall wrapper.
+
+Unknown commands, non-root callers, allocation failures and task_work
+registration failures are left to the original reboot syscall path.
+The existing KernelSU fd-install and legacy reboot commands are unchanged.
+
+diff --git a/kernel/supercall/supercall.c b/kernel/supercall/supercall.c
+--- a/kernel/supercall/supercall.c
++++ b/kernel/supercall/supercall.c
+@@ -12,6 +12,10 @@
+ #include <linux/task_work.h>
+ #include <linux/uaccess.h>
+ #include <linux/version.h>
+ #include <linux/utsname.h> // utsname() and uts_sem
++#ifdef CONFIG_KSU_SUSFS
++#include <linux/susfs.h>
++#endif
+ 
+ #include "uapi/supercall.h"
+ #include "supercall/internal.h"
+@@ -105,6 +109,145 @@ static void ksu_install_fd_tw_func(struct callback_head *cb)
+     kfree(tw);
+ }
+ 
++#if defined(CONFIG_KSU_SUSFS) && defined(__aarch64__)
++struct ksu_susfs_work {
++    struct callback_head cb;
++    unsigned int cmd;
++    void __user *payload;
++};
++
++static bool ksu_susfs_cmd_supported(unsigned int cmd)
++{
++    switch (cmd) {
++#ifdef CONFIG_KSU_SUSFS_SUS_PATH
++    case CMD_SUSFS_ADD_SUS_PATH:
++    case CMD_SUSFS_ADD_SUS_PATH_LOOP:
++        return true;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
++    case CMD_SUSFS_HIDE_SUS_MNTS_FOR_NON_SU_PROCS:
++        return true;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
++    case CMD_SUSFS_ADD_SUS_KSTAT:
++    case CMD_SUSFS_UPDATE_SUS_KSTAT:
++    case CMD_SUSFS_ADD_SUS_KSTAT_STATICALLY:
++        return true;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
++    case CMD_SUSFS_SET_UNAME:
++        return true;
++#endif
++#ifdef CONFIG_KSU_SUSFS_ENABLE_LOG
++    case CMD_SUSFS_ENABLE_LOG:
++        return true;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
++    case CMD_SUSFS_SET_CMDLINE_OR_BOOTCONFIG:
++        return true;
++#endif
++#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
++    case CMD_SUSFS_ADD_OPEN_REDIRECT:
++        return true;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SUS_MAP
++    case CMD_SUSFS_ADD_SUS_MAP:
++        return true;
++#endif
++#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
++    case CMD_SUSFS_SET_PRIORITY_UID_FILTER:
++        return true;
++#endif
++    case CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING:
++    case CMD_SUSFS_SHOW_ENABLED_FEATURES:
++    case CMD_SUSFS_SHOW_VARIANT:
++    case CMD_SUSFS_SHOW_VERSION:
++        return true;
++    default:
++        return false;
++    }
++}
++
++static void ksu_susfs_work_func(struct callback_head *cb)
++{
++    struct ksu_susfs_work *work =
++        container_of(cb, struct ksu_susfs_work, cb);
++    void __user *user_info = work->payload;
++
++    switch (work->cmd) {
++#ifdef CONFIG_KSU_SUSFS_SUS_PATH
++    case CMD_SUSFS_ADD_SUS_PATH:
++        susfs_add_sus_path(&user_info);
++        break;
++    case CMD_SUSFS_ADD_SUS_PATH_LOOP:
++        susfs_add_sus_path_loop(&user_info);
++        break;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
++    case CMD_SUSFS_HIDE_SUS_MNTS_FOR_NON_SU_PROCS:
++        susfs_set_hide_sus_mnts_for_non_su_procs(&user_info);
++        break;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
++    case CMD_SUSFS_ADD_SUS_KSTAT:
++    case CMD_SUSFS_ADD_SUS_KSTAT_STATICALLY:
++        susfs_add_sus_kstat(&user_info);
++        break;
++    case CMD_SUSFS_UPDATE_SUS_KSTAT:
++        susfs_update_sus_kstat(&user_info);
++        break;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
++    case CMD_SUSFS_SET_UNAME:
++        susfs_set_uname(&user_info);
++        break;
++#endif
++#ifdef CONFIG_KSU_SUSFS_ENABLE_LOG
++    case CMD_SUSFS_ENABLE_LOG:
++        susfs_enable_log(&user_info);
++        break;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
++    case CMD_SUSFS_SET_CMDLINE_OR_BOOTCONFIG:
++        susfs_set_cmdline_or_bootconfig(&user_info);
++        break;
++#endif
++#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
++    case CMD_SUSFS_ADD_OPEN_REDIRECT:
++        susfs_add_open_redirect(&user_info);
++        break;
++#endif
++#ifdef CONFIG_KSU_SUSFS_SUS_MAP
++    case CMD_SUSFS_ADD_SUS_MAP:
++        susfs_add_sus_map(&user_info);
++        break;
++#endif
++#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
++    case CMD_SUSFS_SET_PRIORITY_UID_FILTER:
++        susfs_set_priority_uid_filter(&user_info);
++        break;
++#endif
++    case CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING:
++        susfs_set_avc_log_spoofing(&user_info);
++        break;
++    case CMD_SUSFS_SHOW_ENABLED_FEATURES:
++        susfs_get_enabled_features(&user_info);
++        break;
++    case CMD_SUSFS_SHOW_VARIANT:
++        susfs_show_variant(&user_info);
++        break;
++    case CMD_SUSFS_SHOW_VERSION:
++        susfs_show_version(&user_info);
++        break;
++    default:
++        break;
++    }
++
++    kfree(work);
++}
++
++static bool ksu_susfs_queue_command(struct pt_regs *regs,
++                                    unsigned int cmd, unsigned long arg4)
++{
++    struct ksu_susfs_work *work;
++
++    if (!ksu_susfs_cmd_supported(cmd))
++        return false;
++
++    work = kzalloc(sizeof(*work), GFP_ATOMIC);
++    if (!work)
++        return false;
++
++    work->cmd = cmd;
++    work->payload = (void __user *)arg4;
++    work->cb.func = ksu_susfs_work_func;
++
++    if (task_work_add(current, &work->cb, TWA_RESUME)) {
++        kfree(work);
++        pr_warn("susfs: task_work_add failed for command 0x%x\\n", cmd);
++        return false;
++    }
++
++    /* Skip __arm64_sys_reboot and report success to the syscall caller. */
++    regs->pc = regs->regs[30];
++    regs->regs[0] = 0;
++    return true;
++}
++#endif
++
+ static int reboot_handler_pre(struct kprobe *p, struct pt_regs *regs)
+ {
+     struct pt_regs *real_regs = PT_REAL_REGS(regs);
+@@ -114,6 +257,16 @@ static int reboot_handler_pre(struct kprobe *p, struct pt_regs *regs)
+     unsigned int cmd = (unsigned int)PT_REGS_PARM3(real_regs);
+     unsigned long arg4 = (unsigned long)PT_REGS_SYSCALL_PARM4(real_regs);
+     unsigned long reply = (unsigned long)arg4;
+ 
++#if defined(CONFIG_KSU_SUSFS) && defined(__aarch64__)
++    if (magic1 == KSU_INSTALL_MAGIC1 && magic2 == SUSFS_MAGIC &&
++        current_uid().val == 0) {
++        if (ksu_susfs_queue_command(regs, cmd, arg4))
++            return 1;
++    }
++#endif
++
+     /* Check if this is a request to install KSU fd */
+     if (magic1 == KSU_INSTALL_MAGIC1 && magic2 == KSU_INSTALL_MAGIC2) {
+         struct ksu_install_fd_tw *tw;
