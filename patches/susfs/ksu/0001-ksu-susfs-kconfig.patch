@@ -91,11 +91,11 @@ diff --git a/kernel/Kbuild b/kernel/Kbuild
 
 --- a/kernel/Kbuild
 +++ b/kernel/Kbuild
-@@ -226,4 +226,13 @@ ccflags-y += -Wno-strict-prototypes -Wno-int-conversion -Wno-gcc-compat -Wno-missing-prototypes -Wno-missing-declarations
+@@ -163,3 +163,12 @@
  ccflags-y += -Wno-declaration-after-statement -Wno-unused-function -Wno-unused-variable
  
 +ifeq ($(strip $(CONFIG_KSU_SUSFS)),y)
-+ifeq ($(shell test -e $(srctree)/fs/susfs.c; echo $$?),0)
++ifeq ($(shell test -e $(srctree)/fs/susfs.c; echo $?),0)
 +SUSFS_VERSION := $(shell sed -n 's/^#define SUSFS_VERSION[[:space:]]*//p' $(srctree)/include/linux/susfs.h | tr -d '"')
 +$(info -- KernelSU-Next SUSFS version: $(SUSFS_VERSION))
 +else
@@ -104,6 +104,5 @@ diff --git a/kernel/Kbuild b/kernel/Kbuild
 +endif
 +
  # Keep a new line here!! Because someone may append config
-+
 --
 2.43.0
