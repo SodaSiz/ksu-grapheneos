@@ -1,0 +1,32 @@
+name: SUSFS kernel patch preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+        with:
+          ref: test/susfs-android14-6.1
+
+      - name: Clone exact GrapheneOS kernel branch
+        run: |
+          set -euo pipefail
+          git clone --recurse-submodules --shallow-submodules --depth=1 \
+            -b 17-qpr2 \
+            https://gitlab.com/grapheneos/kernel_pixel_6.1.git kernel
+          echo "GrapheneOS branch HEAD: $(git -C kernel rev-parse HEAD)"
+          echo "ACK source HEAD: $(git -C kernel/common/ack rev-parse HEAD)"
+          test -d kernel/common/ack
+
+      - name: Dry-run SUSFS patch against GrapheneOS ACK
+        run: |
+          set -euo pipefail
+          bash scripts/check-susfs-kernel-patch.sh --check kernel
