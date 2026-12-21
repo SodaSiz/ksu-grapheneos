@@ -16,7 +16,7 @@ diff --git a/kernel/Kconfig b/kernel/Kconfig
 
 --- a/kernel/Kconfig
 +++ b/kernel/Kconfig
-@@ -26,6 +26,97 @@ config KSU_DISABLE_POLICY
+@@ -26,7 +26,70 @@ config KSU_DISABLE_POLICY
  	  Disable per-app root/non-root profile customization.
  	  Escalation will always use the default full root profile, and
  	  non-root handling will follow the global umount policy only.
@@ -91,7 +91,7 @@ diff --git a/kernel/Kbuild b/kernel/Kbuild
 
 --- a/kernel/Kbuild
 +++ b/kernel/Kbuild
-@@ -226,6 +226,19 @@ ccflags-y += -Wno-strict-prototypes -Wno-int-conversion -Wno-gcc-compat -Wno-missing-prototypes -Wno-missing-declarations
+@@ -226,4 +226,13 @@ ccflags-y += -Wno-strict-prototypes -Wno-int-conversion -Wno-gcc-compat -Wno-missing-prototypes -Wno-missing-declarations
  ccflags-y += -Wno-declaration-after-statement -Wno-unused-function -Wno-unused-variable
  
 +ifeq ($(strip $(CONFIG_KSU_SUSFS)),y)
