@@ -2,6 +2,13 @@ name: SUSFS kernel patch preflight
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - test/susfs-android14-6.1
+    paths:
+      - "patches/susfs/**"
+      - "scripts/check-susfs-kernel-patch.sh"
+      - ".github/workflows/susfs-preflight.yml"
 
 permissions:
   contents: read
