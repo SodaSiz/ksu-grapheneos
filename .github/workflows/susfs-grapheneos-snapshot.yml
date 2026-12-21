@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euxo pipefail
           git clone https://gitlab.com/grapheneos/kernel_pixel_6.1.git -b 17-qpr2 --recurse-submodules --shallow-submodules --depth=1 kernel
-          test -d kernel/common/ack/.git
+          git -C kernel/common/ack rev-parse --is-inside-work-tree
           git -C kernel/common/ack fetch --depth=1 origin 58e2967982f1f77af7389a47c9e6eb726df1d197
           git -C kernel/common/ack checkout --detach 58e2967982f1f77af7389a47c9e6eb726df1d197
           test "$(git -C kernel/common/ack rev-parse HEAD)" = "58e2967982f1f77af7389a47c9e6eb726df1d197"
