@@ -24,9 +24,9 @@ jobs:
           set -euxo pipefail
           git clone https://gitlab.com/grapheneos/kernel_pixel_6.1.git -b 17-qpr2 --recurse-submodules --shallow-submodules --depth=1 kernel
           git -C kernel/common/ack rev-parse --is-inside-work-tree
-          git -C kernel/common/ack fetch --depth=1 origin 58e2967982f1f77af7389a47c9e6eb726df1d197
-          git -C kernel/common/ack checkout --detach 58e2967982f1f77af7389a47c9e6eb726df1d197
-          test "$(git -C kernel/common/ack rev-parse HEAD)" = "58e2967982f1f77af7389a47c9e6eb726df1d197"
+          git -C kernel/common/ack fetch --depth=1 origin 58e2963982f1f77af389a47c9c6eb726df1d197e
+          git -C kernel/common/ack checkout --detach 58e2963982f1f77af389a47c9c6eb726df1d197e
+          test "$(git -C kernel/common/ack rev-parse HEAD)" = "58e2963982f1f77af389a47c9c6eb726df1d197e"
           mkdir -p susfs-grapheneos-snapshot
           for f in fs/exec.c fs/namespace.c fs/stat.c security/selinux/selinuxfs.c; do
             mkdir -p "susfs-grapheneos-snapshot/$(dirname "$f")"
@@ -35,7 +35,7 @@ jobs:
           {
             echo "GrapheneOS branch: 17-qpr2"
             echo "GrapheneOS repository HEAD: $(git -C kernel rev-parse HEAD)"
-            echo "ACK requested SHA: 58e2967982f1f77af7389a47c9e6eb726df1d197"
+            echo "ACK requested SHA: 58e2963982f1f77af389a47c9c6eb726df1d197e"
             echo "ACK actual SHA: $(git -C kernel/common/ack rev-parse HEAD)"
             echo "ACK submodule path: kernel/common/ack"
           } > susfs-grapheneos-snapshot/SOURCE.txt
@@ -43,7 +43,7 @@ jobs:
       - name: Upload exact source snapshot
         uses: actions/upload-artifact@v4
         with:
-          name: susfs-grapheneos-ack-58e2967982f1
+          name: susfs-grapheneos-ack-58e2963982f1
           path: susfs-grapheneos-snapshot/
           if-no-files-found: error
           retention-days: 14
