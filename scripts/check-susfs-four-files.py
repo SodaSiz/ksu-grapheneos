@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+ack = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "kernel/common/ack").resolve()
+patch = pathlib.Path("patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch").resolve()
+targets = [
+    "fs/exec.c",
+    "fs/namespace.c",
+    "fs/stat.c",
+    "security/selinux/selinuxfs.c",
+]
+data = patch.read_text()
+sections = {}
+current = None
+chunks = []
+for line in data.splitlines(keepends=True):
+    if line.startswith("diff --git "):
+        if current is not None:
+            sections[current] = "".join(chunks)
+        parts = line.strip().split()
+        current = parts[2][2:] if len(parts) >= 4 else None
+        chunks = [line]
+    elif current is not None:
+        chunks.append(line)
+if current is not None:
+    sections[current] = "".join(chunks)
+
+failed = False
+with tempfile.TemporaryDirectory(prefix="susfs-hunks-") as tmp:
+    for target in targets:
+        section = sections.get(target)
+        if not section:
+            print(f"MISSING PATCH SECTION: {target}")
+            failed = True
+            continue
+        p = pathlib.Path(tmp) / (target.replace("/", "_") + ".patch")
+        p.write_text(section)
+        result = subprocess.run(
+            ["git", "-C", str(ack), "apply", "--check", str(p)],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        print(f"\n=== {target}: {'PASS' if result.returncode == 0 else 'FAIL'} ===")
+        if result.stdout:
+            print(result.stdout.rstrip())
+        failed |= result.returncode != 0
+
+sys.exit(1 if failed else 0)
