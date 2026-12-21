@@ -4,7 +4,7 @@ import subprocess
 import sys
 import tempfile
 
-ack = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "kernel/common/ack").resolve()
+kernel_root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "kernel").resolve()\nack = kernel_root / "common" / "ack"
 patch = pathlib.Path("patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch").resolve()
 targets = [
     "fs/exec.c",
