@@ -1,0 +1,266 @@
+name: Build SUSFS kernel (Pixel 9 Pro)
+
+on:
+  workflow_dispatch:
+    inputs:
+      lto:
+        description: LTO mode
+        type: choice
+        options: [thin, full, none]
+        default: thin
+      ksu_ref:
+        description: KernelSU-Next ref (must match the staged patches)
+        type: string
+        required: true
+        default: v3.4.2
+      build_anykernel:
+        description: Include AnyKernel3 package
+        type: boolean
+        default: true
+  push:
+    branches:
+      - test/susfs-android14-6.1
+    paths:
+      - "patches/susfs/**"
+      - "scripts/ksu-mte-fix.py"
+      - ".github/workflows/susfs-caimito.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: susfs-caimito-build
+  cancel-in-progress: false
+
+env:
+  KERNEL_BRANCH: 17-qpr2
+  KSU_PIN: 4c706b5938665866ebe16944a481a7b91e3396af
+  SUSFS_PIN: 2a2b4bb2cd3ca6af8244cb281ea179255d3899b0
+
+jobs:
+  preflight:
+    name: Validate SUSFS and KernelSU patches
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+        with:
+          ref: test/susfs-android14-6.1
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends git python3
+
+      - name: Clone pinned GrapheneOS kernel branch
+        run: |
+          set -euo pipefail
+          git clone --recurse-submodules --shallow-submodules --depth=1 \
+            -b "${KERNEL_BRANCH}" \
+            https://gitlab.com/grapheneos/kernel_pixel_6.1.git kernel
+          echo "GrapheneOS HEAD: $(git -C kernel rev-parse HEAD)"
+          echo "ACK HEAD: $(git -C kernel/common/ack rev-parse HEAD)"
+
+      - name: Verify SUSFS source snapshot
+        run: |
+          set -euo pipefail
+          grep -q 'SUSFS_VERSION "v2.4.0"' patches/susfs/upstream/include/linux/susfs.h
+          grep -q 'SUSFS_MAGIC 0xFAFAFAFA' patches/susfs/upstream/include/linux/susfs_def.h
+          test -s patches/susfs/upstream/fs/susfs.c
+          echo "SUSFS source snapshot: v2.4.0 (pinned candidate mirror)"
+          echo "Source commit: ${SUSFS_PIN}"
+
+      - name: Check GrapheneOS kernel patch without modifying sources
+        run: |
+          set -euo pipefail
+          python3 scripts/check-susfs-four-files.py kernel
+          bash scripts/check-susfs-kernel-patch.sh --check kernel
+
+      - name: Check KernelSU patches against exact v3.4.2
+        run: |
+          set -euo pipefail
+          git clone --depth=1 --branch v3.4.2 \
+            https://github.com/KernelSU-Next/KernelSU-Next.git kernelsu
+          actual="$(git -C kernelsu rev-parse HEAD)"
+          test "$actual" = "${KSU_PIN}"
+          git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
+          git -C kernelsu apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
+          git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0002-ksu-susfs-reboot-task-work.patch"
+          echo "KernelSU patch application checks passed."
+
+      - name: Verify SUSFS ABI declarations used by the staged dispatcher
+        run: |
+          set -euo pipefail
+          header=patches/susfs/upstream/include/linux/susfs.h
+          for symbol in \
+            susfs_add_sus_path \
+            susfs_set_hide_sus_mnts_for_non_su_procs \
+            susfs_add_sus_kstat \
+            susfs_update_sus_kstat \
+            susfs_set_uname \
+            susfs_enable_log \
+            susfs_set_cmdline_or_bootconfig \
+            susfs_add_open_redirect \
+            susfs_add_sus_map \
+            susfs_set_priority_uid_filter \
+            susfs_set_avc_log_spoofing \
+            susfs_get_enabled_features \
+            susfs_show_variant \
+            susfs_show_version; do
+            grep -q "$symbol" "$header" || { echo "Missing SUSFS declaration: $symbol"; exit 1; }
+          done
+          echo "Declared dispatcher symbols found. This is a declaration check, not a runtime test."
+
+  build:
+    name: Compile caiman kernel with SUSFS
+    needs: preflight
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+        with:
+          ref: test/susfs-android14-6.1
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v2.0.0
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          docker-images: true
+          swap-storage: false
+          large-packages: true
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libssl-dev libtinfo5 libncurses5 python3
+
+      - name: Clone GrapheneOS kernel
+        run: |
+          set -euo pipefail
+          git clone --recurse-submodules --shallow-submodules --depth=1 \
+            -b "${KERNEL_BRANCH}" \
+            https://gitlab.com/grapheneos/kernel_pixel_6.1.git kernel
+
+      - name: Install SUSFS v2.4.0 kernel sources
+        run: |
+          set -euo pipefail
+          ack=kernel/common/ack
+          install -D patches/susfs/upstream/fs/susfs.c "$ack/fs/susfs.c"
+          install -D patches/susfs/upstream/include/linux/susfs.h "$ack/include/linux/susfs.h"
+          install -D patches/susfs/upstream/include/linux/susfs_def.h "$ack/include/linux/susfs_def.h"
+          install -D patches/susfs/upstream/LICENSE "$ack/fs/SUSFS-LICENSE"
+          grep -q 'SUSFS_VERSION "v2.4.0"' "$ack/include/linux/susfs.h"
+
+      - name: Apply GrapheneOS kernel integration patch
+        run: |
+          set -euo pipefail
+          git -C kernel/common/ack apply \
+            "$GITHUB_WORKSPACE/patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch"
+
+      - name: Setup pinned KernelSU-Next
+        working-directory: kernel/aosp
+        env:
+          KSU_REF: ${{ inputs.ksu_ref || 'v3.4.2' }}
+        run: |
+          set -euo pipefail
+          test "$KSU_REF" = "v3.4.2" || { echo "Only v3.4.2 is supported by these staged patches"; exit 1; }
+          curl -LSs https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/v3.4.2/kernel/setup.sh | bash -s "$KSU_REF"
+          test -d KernelSU-Next/.git
+          test "$(git -C KernelSU-Next rev-parse HEAD)" = "${KSU_PIN}"
+          git -C KernelSU-Next apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
+          git -C KernelSU-Next apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0002-ksu-susfs-reboot-task-work.patch"
+
+      - name: Enable SUSFS and required kernel options
+        working-directory: kernel/aosp
+        run: |
+          set -euo pipefail
+          defconfig=arch/arm64/configs/gki_defconfig
+          set_config() {
+            local key="$1" value="$2"
+            if grep -q "^# $key is not set" "$defconfig"; then
+              sed -i "s|^# $key is not set|$key=$value|" "$defconfig"
+            elif grep -q "^$key=" "$defconfig"; then
+              sed -i "s|^$key=.*|$key=$value|" "$defconfig"
+            else
+              printf '%s=%s\n' "$key" "$value" >> "$defconfig"
+            fi
+          }
+          for item in \
+            CONFIG_KPROBES=y CONFIG_KPROBE_EVENTS=y CONFIG_KSU=y \
+            CONFIG_KSU_SUSFS=y CONFIG_KSU_SUSFS_SUS_PATH=y \
+            CONFIG_KSU_SUSFS_SUS_MOUNT=y CONFIG_KSU_SUSFS_SUS_KSTAT=y \
+            CONFIG_KSU_SUSFS_SPOOF_UNAME=y CONFIG_KSU_SUSFS_ENABLE_LOG=y \
+            CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y \
+            CONFIG_KSU_SUSFS_OPEN_REDIRECT=y CONFIG_KSU_SUSFS_SUS_MAP=y \
+            CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y \
+            CONFIG_MODULE_SIG_ALL=y 'CONFIG_MODULE_SIG_KEY="certs/signing_key.pem"'; do
+            key="${item%%=*}"
+            value="${item#*=}"
+            set_config "$key" "$value"
+          done
+          grep -q '^CONFIG_MODULE_SIG_FORCE=y' "$defconfig"
+          grep -q '^CONFIG_EXT4_FS=y' "$defconfig"
+          sed -i 's|POST_DEFCONFIG_CMDS="check_defconfig"|POST_DEFCONFIG_CMDS=""|' build.config.gki
+
+      - name: Apply GrapheneOS KernelSU MTE compatibility fix
+        run: |
+          set -euo pipefail
+          python3 scripts/ksu-mte-fix.py kernel/aosp/KernelSU-Next/kernel
+
+      - name: Apply existing Kleaf signing patches
+        run: |
+          set -euo pipefail
+          python3 scripts/kernel-patches.py kernel
+
+      - name: Build caiman
+        working-directory: kernel
+        env:
+          KLEAF_MAKE_JOBS: 4
+        run: |
+          set -euo pipefail
+          export KLEAF_REPO_MANIFEST=aosp_manifest.xml
+          ./build_caimito.sh --lto=${{ inputs.lto || 'thin' }} \
+            --config=local --jobs=4 --local_ram_resources=12000 --local_cpu_resources=4
+
+      - name: Verify final kernel configuration and module signatures
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          config=out/caimito/dist/.config
+          test -s "$config"
+          for option in CONFIG_KSU=y CONFIG_KSU_SUSFS=y CONFIG_KPROBES=y \
+            CONFIG_KPROBE_EVENTS=y CONFIG_EXT4_FS=y CONFIG_MODULE_SIG_ALL=y \
+            CONFIG_MODULE_SIG_FORCE=y; do
+            grep -qx "$option" "$config" || { echo "Missing final config: $option"; exit 1; }
+          done
+          grep -qx 'CONFIG_KSU_SUSFS_SUS_PATH=y' "$config"
+          grep -qx 'CONFIG_KSU_SUSFS_SUS_MOUNT=y' "$config"
+          grep -qx 'CONFIG_KSU_SUSFS_SUS_KSTAT=y' "$config"
+          for module in out/caimito/dist/*.ko; do
+            [ -e "$module" ] || continue
+            tail -c 28 "$module" | grep -aq '~Module signature appended~' \
+              || { echo "Unsigned module: $module"; exit 1; }
+          done
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cp out/caimito/dist/* "$GITHUB_WORKSPACE/artifacts/"
+          printf '%s\n' "caiman" > "$GITHUB_WORKSPACE/artifacts/device.txt"
+          printf '%s\n' "KernelSU-Next v3.4.2 / SUSFS v2.4.0" > "$GITHUB_WORKSPACE/artifacts/components.txt"
+          {
+            echo "Build passed compile/config/signature gates."
+            echo "This CI cannot prove device boot, SUSFS command execution, SELinux behavior, or regression safety."
+            echo "Required device validation is documented in SUSFS-DEVICE-TESTS.md."
+          } > "$GITHUB_WORKSPACE/artifacts/VALIDATION-LIMITS.txt"
+
+      - name: Upload kernel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: caiman-susfs-v2.4.0-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
