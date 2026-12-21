@@ -13,7 +13,7 @@ SUSFS remains disabled by default until the ABI and lifecycle patches land.
  2 files changed, 104 insertions(+)
 
 diff --git a/kernel/Kconfig b/kernel/Kconfig
-index 88e2281..PORT0001 100644
+
 --- a/kernel/Kconfig
 +++ b/kernel/Kconfig
 @@ -26,6 +26,97 @@ config KSU_DISABLE_POLICY
@@ -88,7 +88,7 @@ index 88e2281..PORT0001 100644
  	bool "Dynamically patch x64's hardened syscall dispatcher to support syscall hooks"
  	depends on KSU && X86_64
 diff --git a/kernel/Kbuild b/kernel/Kbuild
-index c32fa7c..PORT0002 100644
+
 --- a/kernel/Kbuild
 +++ b/kernel/Kbuild
 @@ -226,6 +226,19 @@ ccflags-y += -Wno-strict-prototypes -Wno-int-conversion -Wno-gcc-compat -Wno-missing-prototypes -Wno-missing-declarations
