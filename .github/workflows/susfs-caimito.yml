@@ -270,6 +270,25 @@ jobs:
           grep -F 'include/linux/susfs_def.h' /tmp/kleaf-kernel-aquery.txt
           echo "KernelBuild action inputs contain SUSFS v2.4.0 sources."
 
+      - name: Diagnose SUSFS source and KernelSU Kbuild paths
+        run: |
+          set -euo pipefail
+          ack="$GITHUB_WORKSPACE/kernel/common/ack"
+          ksu="$GITHUB_WORKSPACE/kernel/aosp/KernelSU-Next"
+          test -s "$ack/fs/susfs.c"
+          test -s "$ack/include/linux/susfs.h"
+          test -s "$ksu/kernel/Kbuild"
+          echo "ACK root: $(realpath "$ack")"
+          echo "SUSFS source: $(realpath "$ack/fs/susfs.c")"
+          echo "SUSFS header: $(realpath "$ack/include/linux/susfs.h")"
+          echo "KernelSU Kbuild: $(realpath "$ksu/kernel/Kbuild")"
+          echo "KernelSU SUSFS Kbuild guard:"
+          grep -n -A9 -B2 'CONFIG_KSU_SUSFS' "$ksu/kernel/Kbuild"
+          echo "ACK tracked SUSFS files:"
+          git -C "$ack" ls-files fs/susfs.c include/linux/susfs.h include/linux/susfs_def.h
+          echo "GrapheneOS superproject ACK gitlink:"
+          git -C "$GITHUB_WORKSPACE/kernel" ls-tree HEAD common/ack
+
       - name: Build caiman
         working-directory: kernel
         env:
