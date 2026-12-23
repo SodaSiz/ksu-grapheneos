@@ -16,6 +16,12 @@ targets = [
     "fs/stat.c",
     "security/selinux/selinuxfs.c",
 ]
+optional_targets = {
+    # KernelSU-Next v3.4.2 already handles execve/execveat through
+    # syscall_event_bridge.c; the generic SUSFS exec hunk only duplicated
+    # incompatible legacy KSU hooks and is intentionally absent.
+    "fs/exec.c": "delegated to KernelSU syscall_event_bridge",
+}
 data = patch.read_text()
 sections = {}
 current = None
@@ -37,6 +43,9 @@ with tempfile.TemporaryDirectory(prefix="susfs-hunks-") as tmp:
     for target in targets:
         section = sections.get(target)
         if not section:
+            if target in optional_targets:
+                print(f"\n=== {target}: SKIP ({optional_targets[target]}) ===")
+                continue
             print(f"MISSING PATCH SECTION: {target}")
             failed = True
             continue

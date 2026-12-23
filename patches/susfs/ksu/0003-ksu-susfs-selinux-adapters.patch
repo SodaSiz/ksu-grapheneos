@@ -1,0 +1,79 @@
+From: Codex porting work
+Subject: [PATCH 3/4] KernelSU-Next: expose SELinux state to built-in SUSFS
+
+Target: KernelSU-Next v3.4.2
+KSU commit: 4c706b5938665866ebe16944a481a7b91e3396af
+
+Expose adapters backed by KernelSU's existing SELinux SID cache. No SID is
+invented: the private-app SID is resolved from the Android SELinux context and
+remains zero when resolution fails. The SUSFS domain predicate delegates to
+the existing is_ksu_domain() implementation.
+
+diff --git a/kernel/selinux/selinux.h b/kernel/selinux/selinux.h
+--- a/kernel/selinux/selinux.h
++++ b/kernel/selinux/selinux.h
+@@ -24,6 +24,12 @@ void cache_sid(void);
+ 
+ bool is_task_ksu_domain(const struct cred *cred);
+ 
+ bool is_ksu_domain();
++
++/* Built-in SUSFS adapters; values are resolved from SELinux contexts. */
++bool susfs_is_current_ksu_domain(void);
++u32 ksu_get_su_sid(void);
++u32 ksu_get_priv_app_sid(void);
+ 
+ bool is_zygote(const struct cred *cred);
+ bool is_init(const struct cred *cred);
+diff --git a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
+--- a/kernel/selinux/selinux.c
++++ b/kernel/selinux/selinux.c
+@@ -76,6 +76,7 @@ static u32 cached_su_sid __read_mostly = 0;
+ static u32 cached_zygote_sid __read_mostly = 0;
+ static u32 cached_init_sid __read_mostly = 0;
+ static u32 cached_adbd_sid __read_mostly = 0;
++static u32 cached_priv_app_sid __read_mostly = 0;
+ u32 ksu_file_sid __read_mostly = 0;
+ 
+ static int transive_to_domain(const char *domain, struct cred *cred, bool clear_exec_sid)
+@@ -227,6 +228,14 @@ void cache_sid(void)
+         pr_info("Cached adbd SID: %u\n", cached_adbd_sid);
+     }
+ 
++    err = ksu_security_secctx_to_secid("u:r:priv_app:s0",
++                                       strlen("u:r:priv_app:s0"),
++                                       &cached_priv_app_sid);
++    if (err) {
++        pr_warn("Failed to cache priv_app SID: %d\n", err);
++        cached_priv_app_sid = 0;
++    } else {
++        pr_info("Cached priv_app SID: %u\n", cached_priv_app_sid);
++    }
++
+     err = ksu_security_secctx_to_secid(KSU_FILE_CONTEXT, strlen(KSU_FILE_CONTEXT),
+                                    &ksu_file_sid);
+@@ -279,6 +288,21 @@ bool is_ksu_domain(void)
+     return is_task_ksu_domain(current_cred());
+ }
+ 
++bool susfs_is_current_ksu_domain(void)
++{
++    return is_ksu_domain();
++}
++
++u32 ksu_get_su_sid(void)
++{
++    return cached_su_sid;
++}
++
++u32 ksu_get_priv_app_sid(void)
++{
++    return cached_priv_app_sid;
++}
++
+ bool is_zygote(const struct cred *cred)
+ {
+     return is_sid_match(cred, cached_zygote_sid, ZYGOTE_CONTEXT);
+ }
+--
+2.43.0

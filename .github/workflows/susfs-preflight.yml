@@ -62,3 +62,6 @@ jobs:
           git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
           git -C kernelsu apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
           git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0002-ksu-susfs-reboot-task-work.patch"
+          git -C kernelsu apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0002-ksu-susfs-reboot-task-work.patch"
+          git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0003-ksu-susfs-selinux-adapters.patch"
+          git -C kernelsu apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0003-ksu-susfs-selinux-adapters.patch"
