@@ -12,7 +12,7 @@ the existing is_ksu_domain() implementation.
 diff --git a/kernel/selinux/selinux.h b/kernel/selinux/selinux.h
 --- a/kernel/selinux/selinux.h
 +++ b/kernel/selinux/selinux.h
-@@ -24,6 +24,12 @@ void cache_sid(void);
+@@ -24,7 +24,12 @@ void cache_sid(void);
  
  bool is_task_ksu_domain(const struct cred *cred);
  
@@ -36,7 +36,7 @@ diff --git a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
  u32 ksu_file_sid __read_mostly = 0;
  
  static int transive_to_domain(const char *domain, struct cred *cred, bool clear_exec_sid)
-@@ -227,6 +228,14 @@ void cache_sid(void)
+@@ -227,5 +228,15 @@ void cache_sid(void)
          pr_info("Cached adbd SID: %u\n", cached_adbd_sid);
      }
  
@@ -52,7 +52,7 @@ diff --git a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
 +
      err = ksu_security_secctx_to_secid(KSU_FILE_CONTEXT, strlen(KSU_FILE_CONTEXT),
                                     &ksu_file_sid);
-@@ -279,6 +288,21 @@ bool is_ksu_domain(void)
+@@ -279,7 +288,22 @@ bool is_ksu_domain(void)
      return is_task_ksu_domain(current_cred());
  }
  
