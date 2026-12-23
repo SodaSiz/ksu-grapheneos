@@ -66,17 +66,38 @@ jobs:
           git -C kernel/common/ack checkout --detach 58e2963982f1f77af389a47c9c6eb726df1d197e
           test "$(git -C kernel/common/ack rev-parse HEAD)" = "58e2963982f1f77af389a47c9c6eb726df1d197e"
 
-      - name: Check SUSFS v2.4.0 GrapheneOS patch
+      - name: Apply GrapheneOS SUSFS and BakaSU inline-hook patches
         shell: bash
         run: |
           set -euo pipefail
           ack="$GITHUB_WORKSPACE/kernel/common/ack"
-          patch="$GITHUB_WORKSPACE/patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
-          test -s "$GITHUB_WORKSPACE/patches/susfs/upstream/fs/susfs.c"
-          test -s "$GITHUB_WORKSPACE/patches/susfs/upstream/include/linux/susfs.h"
-          test -s "$GITHUB_WORKSPACE/patches/susfs/upstream/include/linux/susfs_def.h"
+          susfs="$GITHUB_WORKSPACE/patches/susfs/upstream"
+          graphene_patch="$susfs/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
+          bakasu_patch="$GITHUB_WORKSPACE/patches/bakasu/0002-bakasu-ack-inline-hooks.patch"
+
+          test -s "$susfs/fs/susfs.c"
+          test -s "$susfs/include/linux/susfs.h"
+          test -s "$susfs/include/linux/susfs_def.h"
           test ! -e "$ack/fs/susfs.c"
           test ! -e "$ack/include/linux/susfs.h"
           test ! -e "$ack/include/linux/susfs_def.h"
-          git -C "$ack" apply --check "$patch"
-          echo "PASS: GrapheneOS SUSFS patch applies to the pinned ACK source."
+
+          git -C "$ack" apply --check "$graphene_patch"
+          install -D -m 0644 "$susfs/fs/susfs.c" "$ack/fs/susfs.c"
+          install -D -m 0644 "$susfs/include/linux/susfs.h" "$ack/include/linux/susfs.h"
+          install -D -m 0644 "$susfs/include/linux/susfs_def.h" "$ack/include/linux/susfs_def.h"
+          git -C "$ack" apply "$graphene_patch"
+
+          git -C "$ack" apply --check "$bakasu_patch"
+          git -C "$ack" apply "$bakasu_patch"
+          git -C "$ack" diff --check
+
+          grep -Fq 'ksu_handle_setresuid' "$ack/kernel/sys.c"
+          grep -Fq 'ksu_handle_execveat_sucompat' "$ack/fs/exec.c"
+          grep -Fq 'ksu_handle_faccessat' "$ack/fs/open.c"
+          grep -Fq 'ksu_handle_sys_read(fd, &buf, &count)' "$ack/fs/read_write.c"
+          grep -Fq 'ksu_handle_stat' "$ack/fs/stat.c"
+          grep -Fq 'ksu_handle_vfs_fstat' "$ack/fs/stat.c"
+          grep -Fq 'ksu_handle_sys_reboot' "$ack/kernel/reboot.c"
+          grep -Fq 'ksu_handle_input_handle_event' "$ack/drivers/input/input.c"
+          echo "PASS: GrapheneOS SUSFS and BakaSU inline-hook patches apply to the pinned ACK source."
