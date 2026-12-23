@@ -111,7 +111,7 @@ index 7a2ff6157..72d14c8e9 100644
  {
 +#ifdef CONFIG_KSU_SUSFS
 +	if (static_branch_unlikely(&ksu_is_init_rc_hook_enabled))
-+	\t(void)ksu_handle_sys_read(fd, &buf, &count);
++	    (void)ksu_handle_sys_read(fd, &buf, &count);
 +#endif
 +
  	return ksys_read(fd, buf, count);
