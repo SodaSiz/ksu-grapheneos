@@ -11,7 +11,7 @@ on:
         default: kernel_pixel_6.1
       kernel_branch:
         type: string
-        default: "17"
+        default: "17-qpr2"
       device_names:
         type: string
         default: ""
@@ -202,11 +202,14 @@ jobs:
           python3 scripts/apply-bakasu-ack-special-hooks.py "$ack"
           git -C "$ack" diff --check
 
-          for hook in ksu_handle_setresuid ksu_handle_execveat_sucompat \
-            ksu_handle_faccessat ksu_handle_sys_read ksu_handle_stat \
-            ksu_handle_vfs_fstat ksu_handle_sys_reboot ksu_handle_input_handle_event; do
-            grep -R -Fq "$hook" "$ack" || { echo "missing ACK hook: $hook"; exit 1; }
-          done
+          grep -Fq 'ksu_handle_setresuid' "$ack/kernel/sys.c"
+          grep -Fq 'ksu_handle_execveat_sucompat' "$ack/fs/exec.c"
+          grep -Fq 'ksu_handle_faccessat' "$ack/fs/open.c"
+          grep -Fq 'ksu_handle_sys_read(fd, &buf, &count)' "$ack/fs/read_write.c"
+          grep -Fq 'ksu_handle_stat' "$ack/fs/stat.c"
+          grep -Fq 'ksu_handle_vfs_fstat' "$ack/fs/stat.c"
+          grep -Fq 'ksu_handle_sys_reboot' "$ack/kernel/reboot.c"
+          grep -Fq 'ksu_handle_input_handle_event' "$ack/drivers/input/input.c"
       - name: Apply Kleaf module signing patches
         run: python3 scripts/bakasu-kernel-patches.py kernel
       - name: Enable device module signing
