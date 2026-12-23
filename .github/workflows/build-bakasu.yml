@@ -180,6 +180,8 @@ jobs:
           git diff --stat
       - name: Patch BakaSU for MTE (GrapheneOS)
         run: python3 scripts/bakasu-mte-fix.py kernel/aosp/KernelSU/kernel
+      - name: Patch BakaSU for SUSFS v2.4.0 compatibility
+        run: python3 scripts/bakasu-susfs-v24-compat.py kernel/aosp/KernelSU/kernel
       - name: Apply GrapheneOS SUSFS v2.4.0 and BakaSU ACK hooks
         run: |
           set -euo pipefail
