@@ -64,19 +64,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone --recurse-submodules --shallow-submodules --depth=1 \
-            -b 17-qpr2 \
-            https://gitlab.com/grapheneos/kernel_pixel_6.1.git kernel
-          test -d kernel/common/ack
-          git -C kernel/common/ack fetch --depth=1 origin 58e2963982f1f77af389a47c9c6eb726df1d197e
-          git -C kernel/common/ack checkout --detach 58e2963982f1f77af389a47c9c6eb726df1d197e
-          test "$(git -C kernel/common/ack rev-parse HEAD)" = "58e2963982f1f77af389a47c9c6eb726df1d197e"
+          git clone --filter=blob:none --no-checkout \
+            https://github.com/GrapheneOS/kernel_common-6.1.git ack
+          git -C ack checkout --detach 58e2963982f1f77af389a47c9c6eb726df1d197e
+          test "$(git -C ack rev-parse HEAD)" = "58e2963982f1f77af389a47c9c6eb726df1d197e"
 
       - name: Apply GrapheneOS SUSFS and BakaSU inline-hook patches
         shell: bash
         run: |
           set -euo pipefail
-          ack="$GITHUB_WORKSPACE/kernel/common/ack"
+          ack="$GITHUB_WORKSPACE/ack"
           susfs="$GITHUB_WORKSPACE/patches/susfs/upstream"
           graphene_patch="$susfs/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
           bakasu_patch="$GITHUB_WORKSPACE/patches/bakasu/0002-bakasu-ack-inline-hooks.patch"
