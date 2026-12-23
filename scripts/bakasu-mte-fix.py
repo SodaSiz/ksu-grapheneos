@@ -19,7 +19,7 @@ MARK = "BAKASU-MTE-FIX"
 def patch(rel, old, new):
     path = root / rel
     source = path.read_text()
-    if MARK in source:
+    if new in source:
         print(f"already patched: {rel}")
         return
     if source.count(old) != 1:
