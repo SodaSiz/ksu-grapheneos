@@ -38,6 +38,8 @@ KernelSU-Next experiment.
 - [ ] Obtain a successful GitHub Actions preflight run for both ACK patches
       and the MTE script.
 - [ ] Add a pinned BakaSU setup/build workflow and MTE-specific handling.
+- [x] Add a separate reusable BakaSU build workflow and caimito entry point.
+- [ ] Pass actionlint validation for the new build workflows.
 - [ ] Complete Kleaf build and device validation.
 
 The portable ACK patch contains the input, faccessat, read, and reboot hooks;
@@ -50,3 +52,16 @@ from the generic SUSFS integration, but deliberately does not copy KernelSU-Next
 
 The preflight is not a kernel build. No successful compilation or device boot
 is claimed.
+
+
+## Build entry point
+
+The experimental Pixel 9 / 9 Pro workflow is
+`.github/workflows/caimito-bakasu.yml`. Run it manually from GitHub Actions.
+It calls `.github/workflows/build-bakasu.yml`, pins the GrapheneOS ACK
+submodule to `58e2963982f1f77af389a47c9c6eb726df1d197e`, and defaults BakaSU to
+the audited commit above. The existing KernelSU-Next `build.yml` and
+`caimito.yml` are intentionally left unchanged.
+
+The build workflow is authored but has not yet been executed. A successful
+source preflight is not a Kleaf build result.
