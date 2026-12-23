@@ -41,7 +41,7 @@ def enable_device_config_options():
     keys = tuple(option.split("=", 1)[0] for option in options)
     # SUSFS Inline Hook is a Kconfig choice; remove stale alternative selections
     # so olddefconfig can resolve the choice to CONFIG_KSU_SUSFS.
-    keys += ("CONFIG_KSU_TRACEPOINT_HOOK", "CONFIG_KSU_MANUAL_HOOK")
+    keys += ("CONFIG_KSU_TRACEPOINT_HOOK", "CONFIG_KSU_MANUAL_HOOK", "CONFIG_KSU_KPROBE_HOOKS")
     changed = 0
     defconfigs = sorted((root / "private/devices/google").rglob("*_defconfig"))
     if not defconfigs:
