@@ -264,7 +264,7 @@ jobs:
 
           ./tools/bazel aquery \
             'mnemonic("KernelBuild", //common/ack:kernel_aarch64)' \
-            --output=textproto > /tmp/kleaf-kernel-aquery.txt
+            --output=text > /tmp/kleaf-kernel-aquery.txt
           grep -F 'fs/susfs.c' /tmp/kleaf-kernel-aquery.txt
           grep -F 'include/linux/susfs.h' /tmp/kleaf-kernel-aquery.txt
           grep -F 'include/linux/susfs_def.h' /tmp/kleaf-kernel-aquery.txt
