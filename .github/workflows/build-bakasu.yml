@@ -90,6 +90,10 @@ jobs:
           git clone --recurse-submodules --shallow-submodules --depth=1 \
             -b ${{ inputs.kernel_branch }} \
             https://gitlab.com/grapheneos/${{ inputs.kernel_repo }}.git kernel
+          test -d kernel/common/ack
+          git -C kernel/common/ack fetch --depth=1 origin 58e2963982f1f77af389a47c9c6eb726df1d197e
+          git -C kernel/common/ack checkout --detach 58e2963982f1f77af389a47c9c6eb726df1d197e
+          test "$(git -C kernel/common/ack rev-parse HEAD)" = "58e2963982f1f77af389a47c9c6eb726df1d197e"
 
       - name: Setup pinned BakaSU
         working-directory: kernel/aosp
