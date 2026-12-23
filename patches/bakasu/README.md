@@ -39,7 +39,7 @@ KernelSU-Next experiment.
       and the MTE script.
 - [ ] Add a pinned BakaSU setup/build workflow and MTE-specific handling.
 - [x] Add a separate reusable BakaSU build workflow and caimito entry point.
-- [ ] Pass actionlint validation for the new build workflows.
+- [x] Pass actionlint validation for the new build workflows and Python script syntax.
 - [ ] Complete Kleaf build and device validation.
 
 The portable ACK patch contains the input, faccessat, read, and reboot hooks;
