@@ -166,6 +166,16 @@ jobs:
           install -D patches/susfs/upstream/include/linux/susfs_def.h "$ack/include/linux/susfs_def.h"
           install -D patches/susfs/upstream/LICENSE "$ack/fs/SUSFS-LICENSE"
           grep -q 'SUSFS_VERSION "v2.4.0"' "$ack/include/linux/susfs.h"
+          git -C "$ack" add \
+            fs/susfs.c \
+            fs/SUSFS-LICENSE \
+            include/linux/susfs.h \
+            include/linux/susfs_def.h
+          git -C "$ack" \
+            -c user.name=github-actions \
+            -c user.email=github-actions@github.com \
+            commit -m "Add SUSFS v2.4.0 sources"
+          git -C "$ack" ls-files --error-unmatch fs/susfs.c
 
       - name: Apply GrapheneOS ACK SUSFS integration patch
         run: |
