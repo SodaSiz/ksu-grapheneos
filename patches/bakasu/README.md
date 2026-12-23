@@ -30,7 +30,10 @@ KernelSU-Next experiment.
 - [x] Write BakaSU-specific ACK inline-hook patch.
 - [x] Add a preflight workflow that pins both upstream inputs and checks patch
       applicability, hook presence, and whitespace errors.
-- [ ] Obtain a successful GitHub Actions preflight run.
+- [x] Add a BakaSU-specific MTE compatibility script for tagged user pointers,
+      init argv/envp reads, sulog argv reads, and the manual ADB-root envp path.
+- [ ] Obtain a successful GitHub Actions preflight run for both ACK patches
+      and the MTE script.
 - [ ] Add a pinned BakaSU setup/build workflow and MTE-specific handling.
 - [ ] Complete Kleaf build and device validation.
 
