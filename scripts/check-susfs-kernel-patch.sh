@@ -3,13 +3,14 @@ set -euo pipefail
 
 MODE="${1:---check}"
 KERNEL_ROOT="${2:-kernel}"
+PATCH_NAME="${3:-50_add_susfs_in_gki-android14-6.1.patch}"
 ACK_TREE="$KERNEL_ROOT/common/ack"
 PATCH_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/patches/susfs/upstream"
-PATCH_FILE="$PATCH_ROOT/50_add_susfs_in_gki-android14-6.1.patch"
+PATCH_FILE="$PATCH_ROOT/$PATCH_NAME"
 
 case "$MODE" in
   --check|--apply) ;;
-  *) echo "Usage: $0 [--check|--apply] [kernel-root]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [--check|--apply] [kernel-root] [patch-name]" >&2; exit 2 ;;
 esac
 
 test -d "$ACK_TREE" || {

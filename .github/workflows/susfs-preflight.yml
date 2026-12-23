@@ -37,8 +37,9 @@ jobs:
       - name: Dry-run SUSFS patch against GrapheneOS ACK
         run: |
           set -euo pipefail
-          python3 scripts/check-susfs-four-files.py kernel
-          bash scripts/check-susfs-kernel-patch.sh --check kernel
+          patch="patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
+          python3 scripts/check-susfs-four-files.py kernel "$patch"
+          bash scripts/check-susfs-kernel-patch.sh --check kernel "$(basename "$patch")"
 
   ksu-preflight:
     runs-on: ubuntu-22.04

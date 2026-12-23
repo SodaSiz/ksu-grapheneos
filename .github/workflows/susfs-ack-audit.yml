@@ -6,7 +6,7 @@ on:
       - test/susfs-android14-6.1
     paths:
       - .github/workflows/susfs-ack-audit.yml
-      - patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch
+      - patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch
   workflow_dispatch:
 
 permissions:
@@ -69,7 +69,7 @@ jobs:
             mkdir -p "$out/source/$(dirname "$f")"
             cp "kernel/common/ack/$f" "$out/source/$f"
           done
-          cp patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch "$out/"
+          cp patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch "$out/"
           {
             echo "GrapheneOS repository: https://gitlab.com/grapheneos/kernel_pixel_6.1.git"
             echo "GrapheneOS branch: 17-qpr2"
@@ -77,36 +77,38 @@ jobs:
             echo "ACK path: kernel/common/ack"
             echo "ACK pinned SHA: 58e2963982f1f77af389a47c9c6eb726df1d197e"
             echo "ACK actual SHA: $(git -C kernel/common/ack rev-parse HEAD)"
-            echo "Patch source: patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch"
+            echo "Patch source: patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
             echo "Files archived: ${#files[@]}"
             printf '%s\n' "${files[@]}"
           } > "$out/SOURCE.txt"
           (
             cd "$out"
             find source -type f -print0 | sort -z | xargs -0 sha256sum
-            sha256sum 50_add_susfs_in_gki-android14-6.1.patch
+            sha256sum 51_add_susfs_in_grapheneos-ack-58e2963982f1.patch
           ) > "$out/SHA256SUMS"
 
       - name: Check patch applicability and save complete report
         shell: bash
         run: |
           set -u
+          status=0
           report="$GITHUB_WORKSPACE/susfs-ack-audit/PATCH-CHECK.txt"
           {
             echo "ACK SHA: $(git -C kernel/common/ack rev-parse HEAD)"
-            echo "Patch: patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch"
+            echo "Patch: patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
             echo
             echo "=== git apply --stat ==="
-            (cd kernel/common/ack && git apply --stat "$GITHUB_WORKSPACE/patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch")
+            (cd kernel/common/ack && git apply --stat "$GITHUB_WORKSPACE/patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch")
             echo
             echo "=== git apply --check ==="
-            if (cd kernel/common/ack && git apply --check "$GITHUB_WORKSPACE/patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch"); then
+            if (cd kernel/common/ack && git apply --check "$GITHUB_WORKSPACE/patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"); then
               echo "RESULT: PASS"
             else
               status=$?
               echo "RESULT: FAIL (exit $status)"
             fi
           } > "$report" 2>&1
+          exit "$status"
 
       - name: Upload complete targeted ACK audit snapshot
         if: always()
