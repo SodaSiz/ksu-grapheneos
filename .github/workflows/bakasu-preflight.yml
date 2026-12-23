@@ -8,6 +8,7 @@ on:
       - "patches/bakasu/**"
       - "patches/susfs/upstream/**"
       - "scripts/bakasu-mte-fix.py"
+      - "scripts/apply-bakasu-ack-special-hooks.py"
       - ".github/workflows/bakasu-preflight.yml"
   workflow_dispatch:
 
@@ -95,6 +96,7 @@ jobs:
 
           git -C "$ack" apply --check "$bakasu_patch"
           git -C "$ack" apply "$bakasu_patch"
+          python3 scripts/apply-bakasu-ack-special-hooks.py "$ack"
           git -C "$ack" diff --check
 
           grep -Fq 'ksu_handle_setresuid' "$ack/kernel/sys.c"
