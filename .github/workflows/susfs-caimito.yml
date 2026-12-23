@@ -176,6 +176,12 @@ jobs:
             -c user.email=github-actions@github.com \
             commit -m "Add SUSFS v2.4.0 sources"
           git -C "$ack" ls-files --error-unmatch fs/susfs.c
+          git -C kernel add common/ack
+          git -C kernel \
+            -c user.name=github-actions \
+            -c user.email=github-actions@github.com \
+            commit -m "Pin ACK submodule with SUSFS sources"
+          test "$(git -C kernel ls-tree HEAD common/ack | awk '{print $3}')" = "$(git -C "$ack" rev-parse HEAD)"
 
       - name: Apply GrapheneOS ACK SUSFS integration patch
         run: |
