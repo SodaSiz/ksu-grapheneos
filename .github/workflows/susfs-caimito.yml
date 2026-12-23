@@ -17,13 +17,11 @@ on:
         description: Include AnyKernel3 package
         type: boolean
         default: true
-  push:
-    branches:
-      - test/susfs-android14-6.1
-    paths:
-      - "patches/susfs/**"
-      - "scripts/ksu-mte-fix.py"
-      - ".github/workflows/susfs-caimito.yml"
+      confirm_compile:
+        description: Explicitly authorize the remote kernel compilation
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -74,8 +72,9 @@ jobs:
       - name: Check GrapheneOS kernel patch without modifying sources
         run: |
           set -euo pipefail
-          python3 scripts/check-susfs-four-files.py kernel
-          bash scripts/check-susfs-kernel-patch.sh --check kernel
+          patch="patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
+          python3 scripts/check-susfs-four-files.py kernel "$patch"
+          bash scripts/check-susfs-kernel-patch.sh --check kernel "$(basename "$patch")"
 
       - name: Check KernelSU patches against exact v3.4.2
         run: |
@@ -87,6 +86,9 @@ jobs:
           git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
           git -C kernelsu apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
           git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0002-ksu-susfs-reboot-task-work.patch"
+          git -C kernelsu apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0002-ksu-susfs-reboot-task-work.patch"
+          git -C kernelsu apply --check "$GITHUB_WORKSPACE/patches/susfs/ksu/0003-ksu-susfs-selinux-adapters.patch"
+          git -C kernelsu apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0003-ksu-susfs-selinux-adapters.patch"
           echo "KernelSU patch application checks passed."
 
       - name: Verify SUSFS ABI declarations used by the staged dispatcher
@@ -115,6 +117,7 @@ jobs:
   build:
     name: Compile caiman kernel with SUSFS
     needs: preflight
+    if: ${{ inputs.confirm_compile == true }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -157,11 +160,14 @@ jobs:
           install -D patches/susfs/upstream/LICENSE "$ack/fs/SUSFS-LICENSE"
           grep -q 'SUSFS_VERSION "v2.4.0"' "$ack/include/linux/susfs.h"
 
-      - name: Apply GrapheneOS kernel integration patch
+      - name: Apply GrapheneOS ACK SUSFS integration patch
         run: |
           set -euo pipefail
+          patch="$GITHUB_WORKSPACE/patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
+          python3 scripts/check-susfs-four-files.py kernel "$patch"
+          bash scripts/check-susfs-kernel-patch.sh --check kernel "$(basename "$patch")"
           git -C kernel/common/ack apply \
-            "$GITHUB_WORKSPACE/patches/susfs/upstream/50_add_susfs_in_gki-android14-6.1.patch"
+            "$patch"
 
       - name: Setup pinned KernelSU-Next
         working-directory: kernel/aosp
@@ -175,6 +181,7 @@ jobs:
           test "$(git -C KernelSU-Next rev-parse HEAD)" = "${KSU_PIN}"
           git -C KernelSU-Next apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0001-ksu-susfs-kconfig.patch"
           git -C KernelSU-Next apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0002-ksu-susfs-reboot-task-work.patch"
+          git -C KernelSU-Next apply "$GITHUB_WORKSPACE/patches/susfs/ksu/0003-ksu-susfs-selinux-adapters.patch"
 
       - name: Enable SUSFS and required kernel options
         working-directory: kernel/aosp
