@@ -46,7 +46,7 @@ index 6999d609d..d2052e43c 100644
  
  #ifndef __GENKSYMS__
  #include <linux/dma-buf.h>
-@@ -1904,6 +1907,23 @@ static int bprm_execve(struct linux_binprm *bprm,
+@@ -1904,6 +1907,20 @@ static int bprm_execve(struct linux_binprm *bprm,
  	return retval;
  }
  
@@ -67,7 +67,7 @@ index 6999d609d..d2052e43c 100644
  static int do_execveat_common(int fd, struct filename *filename,
  			      struct user_arg_ptr argv,
  			      struct user_arg_ptr envp,
-@@ -1911,10 +1931,42 @@ static int do_execveat_common(int fd, struct filename *filename,
+@@ -1911,10 +1931,38 @@ static int do_execveat_common(int fd, struct filename *filename,
  {
  	struct linux_binprm *bprm;
  	int retval;
@@ -290,12 +290,13 @@ index ef50573c7..000000000 100644
 +#endif
 +
  	if (flags & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT | AT_EMPTY_PATH |
-
+ 		      AT_STATX_SYNC_TYPE))
+ 		return -EINVAL;
 diff --git a/kernel/sys.c b/kernel/sys.c
 index ba7926d7b..000000000 100644
 --- a/kernel/sys.c
 +++ b/kernel/sys.c
-@@ -654,6 +654,9 @@ SYSCALL_DEFINE1(setuid, uid_t, uid)
+@@ -654,5 +654,9 @@ SYSCALL_DEFINE1(setuid, uid_t, uid)
  	return __sys_setuid(uid);
  }
  
