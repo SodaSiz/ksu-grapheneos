@@ -246,6 +246,21 @@ jobs:
           set -euo pipefail
           python3 scripts/kernel-patches.py kernel
 
+      - name: Verify Kleaf SUSFS source manifest
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          test -s common/ack/fs/susfs.c
+          test -s common/ack/include/linux/susfs.h
+          test -s common/ack/include/linux/susfs_def.h
+          ./tools/bazel query \
+            'labels(srcs, //common/ack:kernel_aarch64_sources)' \
+            --output=label > /tmp/kleaf-kernel-sources.txt
+          grep -Fxq '//common/ack:fs/susfs.c' /tmp/kleaf-kernel-sources.txt
+          grep -Fxq '//common/ack:include/linux/susfs.h' /tmp/kleaf-kernel-sources.txt
+          grep -Fxq '//common/ack:include/linux/susfs_def.h' /tmp/kleaf-kernel-sources.txt
+          echo "Kleaf source manifest contains SUSFS v2.4.0 sources."
+
       - name: Build caiman
         working-directory: kernel
         env:
