@@ -254,8 +254,9 @@ jobs:
           test -s common/ack/include/linux/susfs.h
           test -s common/ack/include/linux/susfs_def.h
           ./tools/bazel query \
-            'labels(srcs, //common/ack:kernel_aarch64_sources)' \
+            'kind("source file", deps(//common/ack:kernel_aarch64_sources))' \
             --output=label > /tmp/kleaf-kernel-sources.txt
+          grep -E 'susfs|SUSFS' /tmp/kleaf-kernel-sources.txt || true
           grep -Fxq '//common/ack:fs/susfs.c' /tmp/kleaf-kernel-sources.txt
           grep -Fxq '//common/ack:include/linux/susfs.h' /tmp/kleaf-kernel-sources.txt
           grep -Fxq '//common/ack:include/linux/susfs_def.h' /tmp/kleaf-kernel-sources.txt
