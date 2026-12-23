@@ -7,6 +7,7 @@ on:
     paths:
       - "patches/bakasu/**"
       - "patches/susfs/upstream/**"
+      - "scripts/bakasu-mte-fix.py"
       - ".github/workflows/bakasu-preflight.yml"
   workflow_dispatch:
 
@@ -38,8 +39,12 @@ jobs:
           patch="$GITHUB_WORKSPACE/patches/bakasu/0001-bakasu-susfs-selinux-adapters.patch"
           git -C bakasu apply --check "$patch"
           git -C bakasu apply "$patch"
+          python3 scripts/bakasu-mte-fix.py bakasu/kernel
           git -C bakasu diff --check
           grep -q 'u32 ksu_get_su_sid(void)' bakasu/kernel/selinux/selinux.c
+          grep -q 'BAKASU-MTE-FIX' bakasu/kernel/runtime/ksud_integration.c
+          grep -q 'BAKASU-MTE-FIX' bakasu/kernel/sulog/event.c
+          grep -q 'BAKASU-MTE-FIX' bakasu/kernel/feature/adb_root.c
           grep -q 'u32 ksu_get_priv_app_sid(void)' bakasu/kernel/selinux/selinux.c
           grep -q 'bool ksu_selinux_hide_is_running(void)' bakasu/kernel/feature/selinux_hide/selinux_hide.c
           grep -q 'ksu_selinux_hide_is_running' bakasu/kernel/tools/susfs_compat.mk
