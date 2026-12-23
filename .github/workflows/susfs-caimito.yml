@@ -262,6 +262,14 @@ jobs:
           grep -Fxq '//common/ack:include/linux/susfs_def.h' /tmp/kleaf-kernel-sources.txt
           echo "Kleaf source manifest contains SUSFS v2.4.0 sources."
 
+          ./tools/bazel aquery \
+            'mnemonic("KernelBuild", //common/ack:kernel_aarch64)' \
+            --output=textproto > /tmp/kleaf-kernel-aquery.txt
+          grep -F 'fs/susfs.c' /tmp/kleaf-kernel-aquery.txt
+          grep -F 'include/linux/susfs.h' /tmp/kleaf-kernel-aquery.txt
+          grep -F 'include/linux/susfs_def.h' /tmp/kleaf-kernel-aquery.txt
+          echo "KernelBuild action inputs contain SUSFS v2.4.0 sources."
+
       - name: Build caiman
         working-directory: kernel
         env:
