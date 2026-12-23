@@ -150,6 +150,13 @@ jobs:
             -b "${KERNEL_BRANCH}" \
             https://gitlab.com/grapheneos/kernel_pixel_6.1.git kernel
 
+      - name: Preflight GrapheneOS ACK patch on pristine sources
+        run: |
+          set -euo pipefail
+          patch="$GITHUB_WORKSPACE/patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
+          python3 scripts/check-susfs-four-files.py kernel "$patch"
+          bash scripts/check-susfs-kernel-patch.sh --check kernel "$(basename "$patch")"
+
       - name: Install SUSFS v2.4.0 kernel sources
         run: |
           set -euo pipefail
@@ -164,8 +171,6 @@ jobs:
         run: |
           set -euo pipefail
           patch="$GITHUB_WORKSPACE/patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
-          python3 scripts/check-susfs-four-files.py kernel "$patch"
-          bash scripts/check-susfs-kernel-patch.sh --check kernel "$(basename "$patch")"
           git -C kernel/common/ack apply \
             "$patch"
 
