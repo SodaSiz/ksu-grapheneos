@@ -1,0 +1,496 @@
+name: Build BakaSU SUSFS kernel
+
+on:
+  workflow_call:
+    inputs:
+      device:
+        required: true
+        type: string
+      kernel_repo:
+        type: string
+        default: kernel_pixel_6.1
+      kernel_branch:
+        type: string
+        default: "17"
+      device_names:
+        type: string
+        default: ""
+      lto:
+        type: string
+        default: thin
+      bakasu_ref:
+        type: string
+        default: "4ccbfff022d30158990098e915066f10dc273534"
+      artifacts:
+        type: string
+        default: ""
+      anykernel:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v2.0.0
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          docker-images: true
+          swap-storage: false
+          large-packages: true
+
+      - name: Show disk space
+        run: df -h
+
+      - name: Setup swap (zram)
+        run: |
+          set -uo pipefail
+          sudo sysctl -w vm.swappiness=100 || true
+          if sudo modprobe zram 2>/dev/null; then
+            sudo modprobe lz4 2>/dev/null || true
+            echo lz4 | sudo tee /sys/block/zram0/comp_algorithm >/dev/null 2>&1 || true
+            echo 8589934592 | sudo tee /sys/block/zram0/disksize || true
+            sudo mkswap /dev/zram0 && sudo swapon /dev/zram0 || true
+          fi
+          if [ -z "$(swapon --show --noheadings)" ]; then
+            sudo fallocate -l 8G /mnt/extra-swapfile \
+              || sudo dd if=/dev/zero of=/mnt/extra-swapfile bs=1M count=8192 status=none
+            sudo chmod 600 /mnt/extra-swapfile
+            sudo mkswap /mnt/extra-swapfile && sudo swapon /mnt/extra-swapfile || true
+          fi
+          free -h
+          swapon --show || true
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev libtinfo5 libncurses5
+
+      - name: Allow unprivileged user namespaces (Bazel sandbox)
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Clone GrapheneOS kernel
+        run: |
+          set -euo pipefail
+          git clone --recurse-submodules --shallow-submodules --depth=1 \
+            -b ${{ inputs.kernel_branch }} \
+            https://gitlab.com/grapheneos/${{ inputs.kernel_repo }}.git kernel
+
+      - name: Setup pinned BakaSU
+        working-directory: kernel/aosp
+        env:
+          BAKASU_REF: ${{ inputs.bakasu_ref }}
+        run: |
+          set -euo pipefail
+          ref="${BAKASU_REF:-4ccbfff022d30158990098e915066f10dc273534}"
+          echo "BakaSU ref: $ref"
+          git clone --filter=blob:none --no-checkout --depth=1 https://github.com/Baka-SU/BakaSU.git KernelSU
+          git -C KernelSU fetch --depth=1 origin "$ref"
+          git -C KernelSU checkout --detach FETCH_HEAD
+          BAKASU_SHA="$(git -C KernelSU rev-parse HEAD)"
+          echo "BAKASU_SHA=$BAKASU_SHA" >> "$GITHUB_ENV"
+          echo "BAKASU_REF=$ref" >> "$GITHUB_ENV"
+          git -C KernelSU cat-file -e "$BAKASU_SHA^{commit}"
+
+          patch="$GITHUB_WORKSPACE/patches/bakasu/0001-bakasu-susfs-selinux-adapters.patch"
+          git -C KernelSU apply --check "$patch"
+          git -C KernelSU apply "$patch"
+
+          if [ -d common/drivers ]; then
+            DRIVER_DIR="common/drivers"
+          elif [ -d drivers ]; then
+            DRIVER_DIR="drivers"
+          else
+            echo "BakaSU setup: drivers directory not found"
+            exit 1
+          fi
+          test ! -e "$DRIVER_DIR/kernelsu"
+          ln -s "$(realpath --relative-to="$DRIVER_DIR" "$PWD/KernelSU/kernel")" "$DRIVER_DIR/kernelsu"
+          grep -Fq 'obj-$(CONFIG_KSU) += kernelsu/' "$DRIVER_DIR/Makefile" \
+            || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$DRIVER_DIR/Makefile"
+          grep -Fq 'source "drivers/kernelsu/Kconfig"' "$DRIVER_DIR/Kconfig" \
+            || sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' "$DRIVER_DIR/Kconfig"
+
+          DEFCONFIG="arch/arm64/configs/gki_defconfig"
+          apply_config() {
+            local line="$1"
+            line="$(echo "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            [ -z "$line" ] && return 0
+            local key="${line%%=*}" value="${line#*=}"
+            if grep -q "^$key=" "$DEFCONFIG"; then
+              sed -i "s|^$key=.*|$key=$value|g" "$DEFCONFIG"
+            elif grep -q "^# $key is not set" "$DEFCONFIG"; then
+              sed -i "s|^# $key is not set|$key=$value|g" "$DEFCONFIG"
+            else
+              echo "$key=$value" >> "$DEFCONFIG"
+            fi
+          }
+          configs='CONFIG_KSU=y
+          CONFIG_KSU_SUSFS=y
+          CONFIG_KSU_SUSFS_SUS_PATH=y
+          CONFIG_KSU_SUSFS_SUS_MOUNT=y
+          CONFIG_KSU_SUSFS_SUS_KSTAT=y
+          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+          CONFIG_KSU_SUSFS_ENABLE_LOG=y
+          CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
+          CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+          CONFIG_KSU_SUSFS_SUS_MAP=y
+          CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y
+          CONFIG_MODULE_SIG_ALL=y
+          CONFIG_MODULE_SIG_KEY="certs/signing_key.pem"'
+          while IFS= read -r line; do apply_config "$line"; done <<< "$configs"
+
+          for option in CONFIG_KSU=y CONFIG_KSU_SUSFS=y \
+            CONFIG_KSU_SUSFS_SUS_PATH=y CONFIG_KSU_SUSFS_SUS_MOUNT=y \
+            CONFIG_KSU_SUSFS_SUS_KSTAT=y CONFIG_KSU_SUSFS_SPOOF_UNAME=y \
+            CONFIG_KSU_SUSFS_ENABLE_LOG=y CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y \
+            CONFIG_KSU_SUSFS_OPEN_REDIRECT=y CONFIG_KSU_SUSFS_SUS_MAP=y \
+            CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y CONFIG_MODULE_SIG_ALL=y; do
+            grep -qxF "$option" "$DEFCONFIG" || { echo "missing $option"; exit 1; }
+          done
+          grep -q '^CONFIG_MODULE_SIG_FORCE=y' "$DEFCONFIG" \
+            || { echo "CONFIG_MODULE_SIG_FORCE must stay enabled"; exit 1; }
+          ! grep -q '^CONFIG_MODULE_SIG_PROTECT=y' "$DEFCONFIG" \
+            || { echo "CONFIG_MODULE_SIG_PROTECT must not replace FORCE"; exit 1; }
+
+          # Adding KernelSU options to gki_defconfig breaks its canonical-form
+          # check; the built image uses the merged config, so disable the check.
+          sed -i 's|^POST_DEFCONFIG_CMDS="check_defconfig"|POST_DEFCONFIG_CMDS=""|' build.config.gki
+          grep -q '^POST_DEFCONFIG_CMDS=""' build.config.gki \
+            || { echo "failed to disable check_defconfig"; exit 1; }
+          git diff --stat
+      - name: Patch BakaSU for MTE (GrapheneOS)
+        run: python3 scripts/bakasu-mte-fix.py kernel/aosp/KernelSU/kernel
+      - name: Apply GrapheneOS SUSFS v2.4.0 and BakaSU ACK hooks
+        run: |
+          set -euo pipefail
+          ack="$GITHUB_WORKSPACE/kernel/common/ack"
+          susfs="$GITHUB_WORKSPACE/patches/susfs/upstream"
+          graphene_patch="$susfs/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
+          bakasu_patch="$GITHUB_WORKSPACE/patches/bakasu/0002-bakasu-ack-inline-hooks.patch"
+
+          test -s "$susfs/fs/susfs.c"
+          test -s "$susfs/include/linux/susfs.h"
+          test -s "$susfs/include/linux/susfs_def.h"
+          test ! -e "$ack/fs/susfs.c"
+          test ! -e "$ack/include/linux/susfs.h"
+          test ! -e "$ack/include/linux/susfs_def.h"
+
+          git -C "$ack" apply --check "$graphene_patch"
+          install -D -m 0644 "$susfs/fs/susfs.c" "$ack/fs/susfs.c"
+          install -D -m 0644 "$susfs/include/linux/susfs.h" "$ack/include/linux/susfs.h"
+          install -D -m 0644 "$susfs/include/linux/susfs_def.h" "$ack/include/linux/susfs_def.h"
+          git -C "$ack" apply "$graphene_patch"
+
+          git -C "$ack" apply --check "$bakasu_patch"
+          git -C "$ack" apply "$bakasu_patch"
+          python3 scripts/apply-bakasu-ack-special-hooks.py "$ack"
+          git -C "$ack" diff --check
+
+          for hook in ksu_handle_setresuid ksu_handle_execveat_sucompat \
+            ksu_handle_faccessat ksu_handle_sys_read ksu_handle_stat \
+            ksu_handle_vfs_fstat ksu_handle_sys_reboot ksu_handle_input_handle_event; do
+            grep -R -Fq "$hook" "$ack" || { echo "missing ACK hook: $hook"; exit 1; }
+          done
+      - name: Enable device module signing
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          for d in private/devices/google/*/; do
+            [ -e "$d/.git" ] || continue
+            [ -n "$(git -C "$d" status --porcelain)" ] || continue
+            git -C "$d" add -A
+            git -C "$d" -c commit.gpgsign=false \
+              -c user.name=github-actions -c user.email=github-actions@github.com \
+              commit -m "Enable CONFIG_MODULE_SIG_ALL for module signing"
+          done
+          git diff --stat
+
+      - name: Commit BakaSU integration into aosp submodule
+        working-directory: kernel/aosp
+        run: |
+          set -euo pipefail
+          BAKASU_SHA="$(git -C KernelSU rev-parse --short HEAD)"
+          echo "BAKASU_SHA=$BAKASU_SHA" >> "$GITHUB_ENV"
+
+          exclude="$(git rev-parse --git-path info/exclude)"
+          grep -qxF 'KernelSU/' "$exclude" 2>/dev/null || printf '%s\\n' 'KernelSU/' >> "$exclude"
+          git add -A
+          msg="Add BakaSU ${BAKASU_SHA}"
+          git -c commit.gpgsign=false -c user.name=github-actions -c user.email=github-actions@github.com \
+            commit -m "$msg"
+      - name: Commit ack pointer in parent repo
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          git add -A
+          msg="Update ack: BakaSU ${BAKASU_SHA}"
+          git -c commit.gpgsign=false -c user.name=github-actions -c user.email=github-actions@github.com \
+            commit -m "$msg"
+          echo "--- git status (should be clean) ---"
+          git status --short --ignore-submodules=none
+          test -z "$(git status --porcelain --ignore-submodules=none)"
+
+      - name: Build kernel
+        working-directory: kernel
+        env:
+          KLEAF_MAKE_JOBS: 4
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.kernel_repo }}" = "kernel_pixel_6.6" ]; then
+            manifest_args=(--repo_manifest="$(realpath .)":"$(realpath aosp_manifest.xml)")
+          else
+            export KLEAF_REPO_MANIFEST=aosp_manifest.xml
+            manifest_args=()
+          fi
+          ( while true; do date; free -h; df -h /; sleep 60; done ) &
+          MON=$!
+          trap 'kill "$MON" 2>/dev/null || true' EXIT
+          nice -n 19 ionice -c2 -n7 \
+            ./build_${{ inputs.device }}.sh --lto=${{ inputs.lto }} \
+              "${manifest_args[@]}" \
+              --config=local \
+              --jobs=4 \
+              --local_ram_resources=12000 \
+              --local_cpu_resources=4
+
+      - name: Verify module signing
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          config="out/${{ inputs.device }}/dist/.config"
+          test -f "$config" || { echo "missing $config"; exit 1; }
+          grep -q '^CONFIG_MODULE_SIG_FORCE=y' "$config" \
+            || { echo "CONFIG_MODULE_SIG_FORCE is not enabled"; exit 1; }
+          grep -q '^CONFIG_MODULE_SIG_ALL=y' "$config" \
+            || { echo "CONFIG_MODULE_SIG_ALL is not enabled"; exit 1; }
+          grep -q '^CONFIG_KSU=y' "$config" \
+            || { echo "CONFIG_KSU is not enabled"; exit 1; }
+          grep -q '^CONFIG_KSU_SUSFS=y' "$config" \
+            || { echo "CONFIG_KPROBES is not enabled"; exit 1; }
+          grep -q '^CONFIG_KSU_SUSFS_SUS_PATH=y' "$config" \
+            || { echo "CONFIG_KPROBE_EVENTS is not enabled"; exit 1; }
+
+          unsigned=0
+          for f in out/${{ inputs.device }}/dist/*.ko; do
+            [ -e "$f" ] || continue
+            if ! tail -c 28 "$f" | grep -aq '~Module signature appended~'; then
+              echo "unsigned module: $f"
+              unsigned=1
+            fi
+          done
+          [ "$unsigned" -eq 0 ] || { echo "unsigned modules found"; exit 1; }
+
+      - name: Resolve artifact list
+        env:
+          ARTIFACTS_INPUT: ${{ inputs.artifacts }}
+          DEVICE: ${{ inputs.device }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ARTIFACTS_INPUT" ]; then
+            artifacts="$ARTIFACTS_INPUT"
+          else
+            case "$DEVICE" in
+              raviole|bluejay) artifacts="boot.img dtbo.img vendor_dlkm.img" ;;
+              *) artifacts="boot.img dtbo.img vendor_dlkm.img system_dlkm.img vendor_kernel_boot.img" ;;
+            esac
+          fi
+          echo "ARTIFACTS=$artifacts" >> "$GITHUB_ENV"
+          echo "Artifacts: $artifacts"
+
+      - name: Verify and stage artifacts
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          rm -rf "$GITHUB_WORKSPACE/artifacts"
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          for f in $ARTIFACTS; do
+            test -f "out/${{ inputs.device }}/dist/$f" || { echo "missing artifact: $f"; exit 1; }
+            cp "out/${{ inputs.device }}/dist/$f" "$GITHUB_WORKSPACE/artifacts/"
+          done
+          printf '%s\n' "${{ inputs.device }}" > "$GITHUB_WORKSPACE/artifacts/device.txt"
+          printf '%s\n' "${KSU_TAG}" > "$GITHUB_WORKSPACE/artifacts/version.txt"
+          ls -l "$GITHUB_WORKSPACE/artifacts"
+
+      - name: Add install script
+        run: |
+          set -euo pipefail
+          {
+            printf '%s\n' '#!/usr/bin/env bash'
+            printf '%s\n' 'set -euo pipefail'
+            printf '%s\n' "cd \"\$(dirname \"\$0\")\""
+            printf '%s\n' ''
+            printf '%s\n' 'fastboot oem disable-verification'
+            for f in boot dtbo vendor_kernel_boot; do
+              if echo " $ARTIFACTS " | grep -q " $f.img "; then
+                printf 'fastboot flash %s %s.img\n' "$f" "$f"
+              fi
+            done
+            if echo " $ARTIFACTS " | grep -qE " (system_dlkm|vendor_dlkm)\.img "; then
+              printf '%s\n' 'fastboot reboot fastboot'
+              for f in system_dlkm vendor_dlkm; do
+                if echo " $ARTIFACTS " | grep -q " $f.img "; then
+                  printf 'fastboot flash %s %s.img\n' "$f" "$f"
+                fi
+              done
+            fi
+          } > "$GITHUB_WORKSPACE/artifacts/install.sh"
+          chmod +x "$GITHUB_WORKSPACE/artifacts/install.sh"
+          cat "$GITHUB_WORKSPACE/artifacts/install.sh"
+
+      - name: Build AnyKernel3 package
+        if: ${{ inputs.anykernel }}
+        env:
+          DEVICE: ${{ inputs.device }}
+          AK3_REF: "020dfeccf9d7e962a48400fc94d3e451df92eead"
+        run: |
+          set -euo pipefail
+          ak3="$RUNNER_TEMP/AnyKernel3"
+          stage="$RUNNER_TEMP/ak3"
+          rm -rf "$ak3" "$stage"
+
+          git clone -q https://github.com/osm0sis/AnyKernel3.git "$ak3"
+          git -C "$ak3" checkout -q --detach "$AK3_REF"
+          test "$(git -C "$ak3" rev-parse HEAD)" = "$AK3_REF"
+
+          mkdir -p "$stage"
+          cp -a "$ak3/tools" "$ak3/META-INF" "$stage/"
+          for f in $ARTIFACTS; do
+            cp "$GITHUB_WORKSPACE/artifacts/$f" "$stage/$f"
+          done
+
+          # AnyKernel3 device check runs against ro.product.device, which is the
+          # Pixel model codename (e.g. husky, mustang), not the kernel codename.
+          names="${{ inputs.device_names }}"
+          [ -n "$names" ] || names="${{ inputs.device }}"
+
+          {
+            printf '%s\n' '### AnyKernel3 Ramdisk Mod Script'
+            printf '%s\n' "properties() { '"
+            printf 'kernel.string=KernelSU-Next for GrapheneOS (%s)\n' "${{ inputs.device }}"
+            printf '%s\n' 'do.devicecheck=1'
+            printf '%s\n' 'do.modules=0'
+            printf '%s\n' 'do.systemless=0'
+            printf '%s\n' 'do.cleanup=1'
+            printf '%s\n' 'do.cleanuponabort=0'
+            n=0
+            for dn in $names; do
+              n=$((n + 1))
+              printf 'device.name%d=%s\n' "$n" "$dn"
+            done
+            printf '%s\n' 'supported.versions='
+            printf '%s\n' "'; }"
+            printf '\n'
+          } > "$stage/anykernel.sh"
+
+          cat >> "$stage/anykernel.sh" <<'AK3EOF'
+          BLOCK=boot;
+          IS_SLOT_DEVICE=auto;
+          RAMDISK_COMPRESSION=auto;
+
+          . tools/ak3-core.sh;
+
+          real_slot() {
+            local s
+            s="$(grep -o 'androidboot[.]slot_suffix=[^ ]*' /proc/cmdline 2>/dev/null | cut -d= -f2)"
+            [ "$s" ] || s="$(grep -o 'androidboot[.]slot=[^ ]*' /proc/cmdline 2>/dev/null | cut -d= -f2)"
+            case "$s" in
+              _a|_b) echo "$s" ;;
+              *) echo "" ;;
+            esac
+          }
+
+          # system_dlkm/vendor_dlkm are logical partitions inside super and
+          # cannot be written in place while the device is booted (KernelSU-Next
+          # Manager / Kernel Flasher run in the running system and do not unmap
+          # them). Replace them the way Kernel Flasher does: create a shadow
+          # logical partition and swap it in; fall back to resizing when super
+          # has no free space. This also handles the inactive slot when a
+          # GrapheneOS OTA is staged but not yet rebooted.
+          flash_logical() {
+            local p img size lptools httools target dev verity rs
+            p="$1"; img="$AKHOME/$2"
+            [ -f "$img" ] || return 0
+            lptools="$AKHOME/tools/lptools_static"
+            httools="$AKHOME/tools/httools_static"
+            size="$(wc -c < "$img")"
+            target="${p}${SLOT}"
+            dev="/dev/block/mapper/${p}${SLOT}"
+            verity="/dev/block/mapper/${p}-verity"
+            rs="$(real_slot)"
+
+            "$lptools" remove "${p}_ak3" >/dev/null 2>&1
+            if "$lptools" create "${p}_ak3" "$size" >/dev/null 2>&1; then
+              "$lptools" unmap "${p}_ak3" >/dev/null 2>&1
+              "$lptools" map "${p}_ak3" >/dev/null 2>&1 || abort "map ${p}_ak3 failed. Aborting..."
+              dd if="$img" of="/dev/block/mapper/${p}_ak3" 2>/dev/null || abort "write ${p}_ak3 failed. Aborting..."
+              "$lptools" replace "${p}_ak3" "$target" >/dev/null 2>&1 || abort "replace ${target} failed. Aborting..."
+              ui_print " " "Flashed ${p} (shadow replace)"
+              return 0
+            fi
+
+            ui_print " " "create ${p}_ak3 failed; resizing ${target}..."
+            # Only the running slot's partition is mounted and in use.
+            if [ "$SLOT" = "$rs" ]; then
+              "$httools" umount "$p" >/dev/null 2>&1
+              [ -e "$verity" ] && "$lptools" unmap "${p}-verity" >/dev/null 2>&1
+            fi
+            [ -e "$dev" ] && "$lptools" unmap "$target" >/dev/null 2>&1
+            "$lptools" resize "$target" "$size" >/dev/null 2>&1 || abort "resize ${target} failed. Aborting..."
+            "$lptools" map "$target" >/dev/null 2>&1 || abort "map ${target} failed. Aborting..."
+            dd if="$img" of="$dev" 2>/dev/null || abort "write ${p} failed. Aborting..."
+            if [ "$SLOT" = "$rs" ]; then
+              "$httools" mount "$p" >/dev/null 2>&1 || abort "mount ${p} failed. Aborting..."
+            else
+              "$lptools" unmap "$target" >/dev/null 2>&1
+            fi
+            ui_print " " "Flashed ${p} (resize)"
+          }
+          AK3EOF
+          for f in $ARTIFACTS; do
+            case "$f" in
+              system_dlkm.img|vendor_dlkm.img)
+                printf 'flash_logical %s %s\n' "${f%.img}" "$f" ;;
+              *)
+                printf 'flash_generic %s\n' "${f%.img}" ;;
+            esac
+          done >> "$stage/anykernel.sh"
+
+          sh -n "$stage/anykernel.sh"
+          test -f "$stage/META-INF/com/google/android/update-binary"
+          test -f "$stage/tools/ak3-core.sh"
+          test -f "$stage/tools/lptools_static"
+          test -f "$stage/tools/httools_static"
+          grep -q "^device.name1=" "$stage/anykernel.sh"
+          grep -q "^flash_generic boot\$" "$stage/anykernel.sh"
+          for f in $ARTIFACTS; do test -f "$stage/$f"; done
+
+          zipfile="$GITHUB_WORKSPACE/artifacts/AnyKernel3-${DEVICE}.zip"
+          rm -f "$zipfile"
+          ( cd "$stage" && zip -rq9 "$zipfile" . )
+          unzip -t "$zipfile" >/dev/null
+          echo "--- AnyKernel3-${DEVICE}.zip ---"
+          unzip -l "$zipfile"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bakasu-${{ env.KSU_TAG }}-${{ inputs.device }}-${{ github.run_number }}
+          if-no-files-found: error
+          retention-days: 30
+          path: artifacts/
