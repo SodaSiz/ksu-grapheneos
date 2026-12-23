@@ -64,8 +64,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone --filter=blob:none --no-checkout \
+          git clone --filter=blob:none --no-checkout --depth=1 \
             https://github.com/GrapheneOS/kernel_common-6.1.git ack
+          git -C ack fetch --depth=1 origin 58e2963982f1f77af389a47c9c6eb726df1d197e
           git -C ack checkout --detach 58e2963982f1f77af389a47c9c6eb726df1d197e
           test "$(git -C ack rev-parse HEAD)" = "58e2963982f1f77af389a47c9c6eb726df1d197e"
 
