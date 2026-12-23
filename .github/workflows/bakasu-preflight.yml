@@ -128,3 +128,14 @@ jobs:
             .github/workflows/build-bakasu.yml \
             .github/workflows/caimito-bakasu.yml \
             .github/workflows/bakasu-preflight.yml
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          for name in (
+              "scripts/bakasu-mte-fix.py",
+              "scripts/apply-bakasu-ack-special-hooks.py",
+              "scripts/bakasu-kernel-patches.py",
+          ):
+              ast.parse(Path(name).read_text(), filename=name)
+              print(f"PASS: {name}")
+          PY
