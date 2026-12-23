@@ -40,8 +40,10 @@ KernelSU-Next experiment.
 - [ ] Add a pinned BakaSU setup/build workflow and MTE-specific handling.
 - [ ] Complete Kleaf build and device validation.
 
-The BakaSU inline-hook patch is based on the hook call sites from the generic
-SUSFS integration, but deliberately does not copy KernelSU-Next's
+The portable ACK patch contains the input, faccessat, read, and reboot hooks;
+the special-hooks script inserts execve, stat, and setresuid using exact ACK
+anchors. The BakaSU inline-hook integration is based on the hook call sites
+from the generic SUSFS integration, but deliberately does not copy KernelSU-Next's
 `susfs_is_sdcard_android_data_not_decrypted` branch. BakaSU's
 `ksu_handle_execveat_sucompat()` wrapper already routes to its native
 `ksu_handle_execveat()` implementation.
