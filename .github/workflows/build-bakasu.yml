@@ -234,13 +234,13 @@ jobs:
         working-directory: kernel/aosp
         run: |
           set -euo pipefail
-          BAKASU_SHA="$(git -C KernelSU rev-parse --short HEAD)"
-          echo "BAKASU_SHA=$BAKASU_SHA" >> "$GITHUB_ENV"
+          BAKASU_SHORT_SHA="$(git -C KernelSU rev-parse --short HEAD)"
+          echo "BAKASU_SHORT_SHA=$BAKASU_SHORT_SHA" >> "$GITHUB_ENV"
 
           exclude="$(git rev-parse --git-path info/exclude)"
           grep -qxF 'KernelSU/' "$exclude" 2>/dev/null || printf '%s\n' 'KernelSU/' >> "$exclude"
           git add -A
-          msg="Add BakaSU ${BAKASU_SHA}"
+          msg="Add BakaSU ${BAKASU_SHORT_SHA}"
           git -c commit.gpgsign=false -c user.name=github-actions -c user.email=github-actions@github.com \
             commit -m "$msg"
       - name: Commit ack pointer in parent repo
