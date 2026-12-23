@@ -1,8 +1,91 @@
 From: BakaSU GrapheneOS integration
 Subject: [PATCH] Add BakaSU SUSFS inline hooks to GrapheneOS ACK 6.1
 
-Apply after the GrapheneOS-specific SUSFS v2.4.0 patch.
-Adapts the generic SUSFS inline-hook call sites to BakaSU's API.
+Applied after the GrapheneOS-specific SUSFS v2.4.0 patch.
+BakaSU-specific execve, read, stat, setresuid, reboot and input hooks.
+
+diff --git a/fs/exec.c b/fs/exec.c
+index 4f13367cf..000000000 100644
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -100,1 +100,4 @@
+ #include "internal.h"
++#ifdef CONFIG_KSU_SUSFS
++#include <linux/susfs_def.h>
++#endif
+@@ -1904,1 +1907,14 @@
++ #ifdef CONFIG_KSU_SUSFS
++extern struct static_key_true ksu_su_compat_enabled;
++extern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv,
++				void *envp, int *flags);
++extern int ksu_handle_post_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv,
++				void *envp, int *flags, int *retval);
++#ifndef KSU_NO_PREINIT
++extern int ksu_setup_preinit_file(struct filename **filename_ptr, struct user_arg_ptr *argv_user);
++extern int ksu_preinit_handle_post_execveat(int *fd, struct filename **filename_ptr,
++				void *argv_user, void *envp_user,
++				int *flags, int *retval, int *preinit_fd);
++#endif // #ifndef KSU_NO_PREINIT
++#endif // #ifdef CONFIG_KSU_SUSFS
+ static int do_execveat_common(int fd, struct filename *filename,
+@@ -1911,9 +1931,36 @@ static int do_execveat_common(int fd, struct filename *filename,
+ {
+ 	struct linux_binprm *bprm;
+ 	int retval;
++#ifdef CONFIG_KSU_SUSFS
++	bool is_su_session = false;
++#ifndef KSU_NO_PREINIT
++	bool is_ksu_preinit_session = false;
++	int preinit_fd = 0;
++#endif // #ifndef KSU_NO_PREINIT
++#endif // #ifdef CONFIG_KSU_SUSFS
+ 
+ 	if (IS_ERR(filename))
+ 		return PTR_ERR(filename);
+ 
++#ifdef CONFIG_KSU_SUSFS
++	if (likely(susfs_is_current_proc_no_su()))
++		goto orig_flow;
++
++	if (static_branch_likely(&ksu_su_compat_enabled))
++		is_su_session = !ksu_handle_execveat_sucompat(&fd, &filename, &argv, &envp, &flags);
++
++#ifndef KSU_NO_PREINIT
++	if (unlikely(current->pid == 1) && !is_su_session) {
++		if (fd == AT_FDCWD || !(flags & AT_EMPTY_PATH)) {
++			preinit_fd = ksu_setup_preinit_file(&filename, &argv);
++			if (preinit_fd > 0)
++				is_ksu_preinit_session = true;
++		}
++	}
++#endif // #ifndef KSU_NO_PREINIT
++
++orig_flow:
++#endif // #ifdef CONFIG_KSU_SUSFS
++
+ 	/*
+ 	 * We move the actual failure in case of RLIMIT_NPROC excess from
+@@ -1981,5 +2033,20 @@ static int do_execveat_common(int fd, struct filename *filename,
+ 	}
+ 
+ 	retval = bprm_execve(bprm, fd, filename, flags);
++#ifdef CONFIG_KSU_SUSFS
++	if (unlikely(is_su_session))
++		(void)ksu_handle_post_execveat_sucompat(&fd, &filename, &argv, &envp, &flags, &retval);
++
++#ifndef KSU_NO_PREINIT
++	if (unlikely(is_ksu_preinit_session)) {
++		if (ksu_preinit_handle_post_execveat(&fd, &filename, &argv, &envp, &flags, &retval, &preinit_fd)) {
++			free_bprm(bprm);
++			is_ksu_preinit_session = false;
++			goto orig_flow;
++		}
++		goto out_free;
++	}
++#endif // #ifndef KSU_NO_PREINIT
++#endif // #ifdef CONFIG_KSU_SUSFS
+ out_free:
+ 	free_bprm(bprm);
 
 diff --git a/drivers/input/input.c b/drivers/input/input.c
 index 78be582b5..5b548b1cf 100644
@@ -32,103 +115,6 @@ index 78be582b5..5b548b1cf 100644
  	if (disposition != INPUT_IGNORE_EVENT) {
  		if (type != EV_SYN)
  			add_input_randomness(type, code, value);
-diff --git a/fs/exec.c b/fs/exec.c
-index 6999d609d..d2052e43c 100644
---- a/fs/exec.c
-+++ b/fs/exec.c
-@@ -64,6 +64,9 @@
- #include <linux/io_uring.h>
- #include <linux/syscall_user_dispatch.h>
- #include <linux/coredump.h>
-+#ifdef CONFIG_KSU_SUSFS
-+#include <linux/susfs_def.h>
-+#endif
- 
- #ifndef __GENKSYMS__
- #include <linux/dma-buf.h>
-@@ -1904,6 +1907,20 @@ static int bprm_execve(struct linux_binprm *bprm,
- 	return retval;
- }
- 
-+#ifdef CONFIG_KSU_SUSFS
-+extern struct static_key_true ksu_su_compat_enabled;
-+extern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv,
-+				void *envp, int *flags);
-+extern int ksu_handle_post_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv,
-+				void *envp, int *flags, int *retval);
-+#ifndef KSU_NO_PREINIT
-+extern int ksu_setup_preinit_file(struct filename **filename_ptr, struct user_arg_ptr *argv_user);
-+extern int ksu_preinit_handle_post_execveat(int *fd, struct filename **filename_ptr,
-+				void *argv_user, void *envp_user,
-+				int *flags, int *retval, int *preinit_fd);
-+#endif // #ifndef KSU_NO_PREINIT
-+#endif // #ifdef CONFIG_KSU_SUSFS
-+
- static int do_execveat_common(int fd, struct filename *filename,
- 			      struct user_arg_ptr argv,
- 			      struct user_arg_ptr envp,
-@@ -1911,10 +1931,38 @@ static int do_execveat_common(int fd, struct filename *filename,
- {
- 	struct linux_binprm *bprm;
- 	int retval;
-+#ifdef CONFIG_KSU_SUSFS
-+	bool is_su_session = false;
-+#ifndef KSU_NO_PREINIT
-+	bool is_ksu_preinit_session = false;
-+	int preinit_fd = 0;
-+#endif // #ifndef KSU_NO_PREINIT
-+#endif // #ifdef CONFIG_KSU_SUSFS
- 
- 	if (IS_ERR(filename))
- 		return PTR_ERR(filename);
- 
-+#ifdef CONFIG_KSU_SUSFS
-+	if (likely(susfs_is_current_proc_no_su()))
-+		goto orig_flow;
-+
-+	if (static_branch_likely(&ksu_su_compat_enabled)) {
-+		is_su_session = !ksu_handle_execveat_sucompat(&fd, &filename, &argv, &envp, &flags);
-+	}
-+
-+#ifndef KSU_NO_PREINIT
-+	if (unlikely(current->pid == 1) && !is_su_session) {
-+		if (fd == AT_FDCWD || !(flags & AT_EMPTY_PATH)) {
-+			preinit_fd = ksu_setup_preinit_file(&filename, &argv);
-+			if (preinit_fd > 0)
-+				is_ksu_preinit_session = true;
-+		}
-+	}
-+#endif // #ifndef KSU_NO_PREINIT
-+
-+orig_flow:
-+#endif
-+
- 	/*
- 	 * We move the actual failure in case of RLIMIT_NPROC excess from
- 	 * set*uid() to execve() because too many poorly written programs
-@@ -1981,6 +2033,22 @@ static int do_execveat_common(int fd, struct filename *filename,
- 	}
- 
- 	retval = bprm_execve(bprm, fd, filename, flags);
-+#ifdef CONFIG_KSU_SUSFS
-+	if (unlikely(is_su_session)) {
-+		(void)ksu_handle_post_execveat_sucompat(&fd, &filename, &argv, &envp, &flags, &retval);
-+	}
-+
-+#ifndef KSU_NO_PREINIT
-+	if (unlikely(is_ksu_preinit_session)) {
-+		if (ksu_preinit_handle_post_execveat(&fd, &filename, &argv, &envp, &flags, &retval, &preinit_fd)) {
-+			free_bprm(bprm);
-+			is_ksu_preinit_session = false;
-+			goto orig_flow;
-+		}
-+		goto out_free;
-+	}
-+#endif // #ifndef KSU_NO_PREINIT
-+#endif // #ifdef CONFIG_KSU_SUSFS
- out_free:
- 	free_bprm(bprm);
- 
 diff --git a/fs/open.c b/fs/open.c
 index 82d10b7a5..74d26534d 100644
 --- a/fs/open.c
@@ -244,14 +230,11 @@ index 344ceaf5e..c2d1a782d 100644
  	if (!ns_capable(pid_ns->user_ns, CAP_SYS_BOOT))
  		return -EPERM;
 diff --git a/fs/stat.c b/fs/stat.c
-index ef50573c7..000000000 100644
+index 2fd199612..000000000 100644
 --- a/fs/stat.c
 +++ b/fs/stat.c
-@@ -25,6 +25,14 @@
- 
- #include "internal.h"
+@@ -30,1 +30,8 @@
  #include "mount.h"
- 
 +#ifdef CONFIG_KSU_SUSFS
 +extern struct static_key_true ksu_is_init_rc_hook_enabled;
 +extern void ksu_handle_vfs_fstat(int fd, loff_t *kstat_size_ptr);
@@ -259,10 +242,8 @@ index ef50573c7..000000000 100644
 +extern bool __ksu_is_allow_uid_for_current(uid_t uid);
 +extern int ksu_handle_stat(int *dfd, struct filename **filename, int *flags);
 +#endif
-+
- /**
-  * generic_fillattr - Fill in the basic attributes from the inode struct
-@@ -181,6 +189,10 @@ int vfs_fstat(int fd, struct kstat *stat)
+@@ -185,7 +193,11 @@ int vfs_fstat(int fd, struct kstat *stat)
+ 	f = fdget_raw(fd);
  	if (!f.file)
  		return -EBADF;
  	error = vfs_getattr(&f.file->f_path, stat, STATX_BASIC_STATS, 0);
@@ -273,7 +254,7 @@ index ef50573c7..000000000 100644
  	fdput(f);
  	return error;
  }
-@@ -221,6 +233,18 @@ static int vfs_statx(int dfd, struct filename *filename, int flags,
+@@ -240,6 +252,18 @@ static int vfs_statx(int dfd, struct filename *filename, int flags,
  	unsigned int lookup_flags = getname_statx_lookup_flags(flags);
  	int error;
  
@@ -292,21 +273,18 @@ index ef50573c7..000000000 100644
  	if (flags & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT | AT_EMPTY_PATH |
  		      AT_STATX_SYNC_TYPE))
  		return -EINVAL;
+
 diff --git a/kernel/sys.c b/kernel/sys.c
-index ba7926d7b..000000000 100644
+index 50e53b922..000000000 100644
 --- a/kernel/sys.c
 +++ b/kernel/sys.c
-@@ -654,5 +654,9 @@ SYSCALL_DEFINE1(setuid, uid_t, uid)
+@@ -654,2 +654,5 @@ SYSCALL_DEFINE1(setuid, uid_t, uid)
  	return __sys_setuid(uid);
  }
- 
 +#ifdef CONFIG_KSU_SUSFS
 +extern int ksu_handle_setresuid(uid_t ruid, uid_t euid, uid_t suid);
 +#endif
-+
- /*
-  * This function implements a generic ability to update ruid, euid,
-@@ -668,6 +671,10 @@ long __sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
+@@ -668,4 +672,8 @@ long __sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
  	kuid_t kruid, keuid, ksuid;
  	bool ruid_new, euid_new, suid_new;
  
@@ -315,5 +293,3 @@ index ba7926d7b..000000000 100644
 +#endif
 +
  	kruid = make_kuid(ns, ruid);
- 	keuid = make_kuid(ns, euid);
- 	ksuid = make_kuid(ns, suid);
