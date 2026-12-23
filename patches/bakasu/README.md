@@ -8,21 +8,37 @@ KernelSU-Next experiment.
 - BakaSU: `Baka-SU/BakaSU` commit `4ccbfff022d30158990098e915066f10dc273534`
 - GrapheneOS kernel branch: `17-qpr2`
 - ACK source revision: `58e2963982f1f77af389a47c9c6eb726df1d197e`
-- SUSFS: v2.4.0, GrapheneOS-specific patch `51_add_susfs_in_grapheneos-ack-58e2963982f1.patch`
+- SUSFS: v2.4.0, GrapheneOS-specific patch
+  `51_add_susfs_in_grapheneos-ack-58e2963982f1.patch`
+
+## Integration patches
+
+1. `0001-bakasu-susfs-selinux-adapters.patch`
+   - Exposes BakaSU's cached SUSFS KSU and priv_app SIDs.
+   - Exposes BakaSU's SELinux-hide running state.
+   - Updates feature detection to match the GrapheneOS ACK hook name.
+2. `0002-bakasu-ack-inline-hooks.patch`
+   - Adds BakaSU inline-hook call sites to the ACK source.
+   - Uses BakaSU's native execveat and sucompat wrappers.
+   - Calls BakaSU's three-argument `ksu_handle_sys_read(fd, &buf, &count)`
+     interface rather than the one-argument KernelSU-Next interface.
 
 ## Current status
 
 - [x] Import the GrapheneOS SUSFS kernel patch and its three source/header files.
-- [x] Add a BakaSU-specific SELinux adapter patch.
-- [ ] Verify both patches with GitHub Actions preflight.
-- [ ] Add BakaSU Inline Hook call sites to the GrapheneOS ACK patch. The
-      KernelSU-Next call sites from the generic upstream patch must not be
-      copied without adapting their API to BakaSU.
+- [x] Write BakaSU-specific SELinux adapter patch.
+- [x] Write BakaSU-specific ACK inline-hook patch.
+- [x] Add a preflight workflow that pins both upstream inputs and checks patch
+      applicability, hook presence, and whitespace errors.
+- [ ] Obtain a successful GitHub Actions preflight run.
 - [ ] Add a pinned BakaSU setup/build workflow and MTE-specific handling.
 - [ ] Complete Kleaf build and device validation.
 
-The SELinux adapter patch exposes BakaSU's already cached SUSFS SIDs and
-SELinux-hide state using the interface expected by the GrapheneOS SUSFS patch.
-It does not weaken SELinux policy or change enforcing mode.
+The BakaSU inline-hook patch is based on the hook call sites from the generic
+SUSFS integration, but deliberately does not copy KernelSU-Next's
+`susfs_is_sdcard_android_data_not_decrypted` branch. BakaSU's
+`ksu_handle_execveat_sucompat()` wrapper already routes to its native
+`ksu_handle_execveat()` implementation.
 
-No full kernel build is claimed by this preflight workflow.
+The preflight is not a kernel build. No successful compilation or device boot
+is claimed.
