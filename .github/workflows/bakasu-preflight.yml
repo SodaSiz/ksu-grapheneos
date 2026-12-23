@@ -1,0 +1,82 @@
+name: BakaSU SUSFS integration preflight
+
+on:
+  push:
+    branches:
+      - experiment/bakasu-susfs-android14-6.1
+    paths:
+      - "patches/bakasu/**"
+      - "patches/susfs/upstream/**"
+      - ".github/workflows/bakasu-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bakasu-patch-preflight:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/bakasu-susfs-android14-6.1
+
+      - name: Clone pinned BakaSU source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/Baka-SU/BakaSU.git bakasu
+          git -C bakasu checkout --detach 4ccbfff022d30158990098e915066f10dc273534
+          test "$(git -C bakasu rev-parse HEAD)" = "4ccbfff022d30158990098e915066f10dc273534"
+
+      - name: Check and apply BakaSU SELinux adapters
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch="$GITHUB_WORKSPACE/patches/bakasu/0001-bakasu-susfs-selinux-adapters.patch"
+          git -C bakasu apply --check "$patch"
+          git -C bakasu apply "$patch"
+          git -C bakasu diff --check
+          grep -q 'u32 ksu_get_su_sid(void)' bakasu/kernel/selinux/selinux.c
+          grep -q 'u32 ksu_get_priv_app_sid(void)' bakasu/kernel/selinux/selinux.c
+          grep -q 'bool ksu_selinux_hide_is_running(void)' bakasu/kernel/feature/selinux_hide/selinux_hide.c
+          grep -q 'ksu_selinux_hide_is_running' bakasu/kernel/tools/susfs_compat.mk
+          echo "PASS: BakaSU SELinux adapter patch applies to the pinned source."
+
+  grapheneos-ack-preflight:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/bakasu-susfs-android14-6.1
+
+      - name: Clone GrapheneOS kernel branch and pin ACK
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --recurse-submodules --shallow-submodules --depth=1 \
+            -b 17-qpr2 \
+            https://gitlab.com/grapheneos/kernel_pixel_6.1.git kernel
+          test -d kernel/common/ack
+          git -C kernel/common/ack fetch --depth=1 origin 58e2963982f1f77af389a47c9c6eb726df1d197e
+          git -C kernel/common/ack checkout --detach 58e2963982f1f77af389a47c9c6eb726df1d197e
+          test "$(git -C kernel/common/ack rev-parse HEAD)" = "58e2963982f1f77af389a47c9c6eb726df1d197e"
+
+      - name: Check SUSFS v2.4.0 GrapheneOS patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          ack="$GITHUB_WORKSPACE/kernel/common/ack"
+          patch="$GITHUB_WORKSPACE/patches/susfs/upstream/51_add_susfs_in_grapheneos-ack-58e2963982f1.patch"
+          test -s "$GITHUB_WORKSPACE/patches/susfs/upstream/fs/susfs.c"
+          test -s "$GITHUB_WORKSPACE/patches/susfs/upstream/include/linux/susfs.h"
+          test -s "$GITHUB_WORKSPACE/patches/susfs/upstream/include/linux/susfs_def.h"
+          test ! -e "$ack/fs/susfs.c"
+          test ! -e "$ack/include/linux/susfs.h"
+          test ! -e "$ack/include/linux/susfs_def.h"
+          git -C "$ack" apply --check "$patch"
+          echo "PASS: GrapheneOS SUSFS patch applies to the pinned ACK source."
