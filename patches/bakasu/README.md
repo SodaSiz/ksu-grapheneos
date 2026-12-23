@@ -17,17 +17,20 @@ KernelSU-Next experiment.
    - Exposes BakaSU's cached SUSFS KSU and priv_app SIDs.
    - Exposes BakaSU's SELinux-hide running state.
    - Updates feature detection to match the GrapheneOS ACK hook name.
-2. `0002-bakasu-ack-inline-hooks.patch`
+2. `0002-bakasu-ack-inline-hooks.patch` plus
+   `scripts/apply-bakasu-ack-special-hooks.py`
    - Adds BakaSU inline-hook call sites to the ACK source.
    - Uses BakaSU's native execveat and sucompat wrappers.
    - Calls BakaSU's three-argument `ksu_handle_sys_read(fd, &buf, &count)`
      interface rather than the one-argument KernelSU-Next interface.
+   - Uses exact GrapheneOS ACK anchors for `fs/exec.c`, `fs/stat.c`, and
+     `kernel/sys.c`, rather than reusing generic GKI patch contexts.
 
 ## Current status
 
 - [x] Import the GrapheneOS SUSFS kernel patch and its three source/header files.
 - [x] Write BakaSU-specific SELinux adapter patch.
-- [x] Write BakaSU-specific ACK inline-hook patch.
+- [x] Write BakaSU-specific ACK inline-hook patch and ACK-context script.
 - [x] Add a preflight workflow that pins both upstream inputs and checks patch
       applicability, hook presence, and whitespace errors.
 - [x] Add a BakaSU-specific MTE compatibility script for tagged user pointers,
