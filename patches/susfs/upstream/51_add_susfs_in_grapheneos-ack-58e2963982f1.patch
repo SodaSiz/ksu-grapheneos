@@ -2384,7 +2384,7 @@ diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 index 755325a94..8347aff59 100644
 --- a/security/selinux/selinuxfs.c
 +++ b/security/selinux/selinuxfs.c
-@@ -43,8 +43,20 @@
+@@ -43,8 +43,19 @@
  #include "conditional.h"
  #include "ima.h"
  #include "ss/services.h"
