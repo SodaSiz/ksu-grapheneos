@@ -207,6 +207,8 @@ jobs:
             ksu_handle_vfs_fstat ksu_handle_sys_reboot ksu_handle_input_handle_event; do
             grep -R -Fq "$hook" "$ack" || { echo "missing ACK hook: $hook"; exit 1; }
           done
+      - name: Apply Kleaf module signing patches
+        run: python3 scripts/bakasu-kernel-patches.py kernel
       - name: Enable device module signing
         working-directory: kernel
         run: |
@@ -269,7 +271,7 @@ jobs:
               --local_ram_resources=12000 \
               --local_cpu_resources=4
 
-      - name: Verify module signing
+      - name: Verify BakaSU SUSFS configuration and module signing
         working-directory: kernel
         run: |
           set -euo pipefail
@@ -282,9 +284,18 @@ jobs:
           grep -q '^CONFIG_KSU=y' "$config" \
             || { echo "CONFIG_KSU is not enabled"; exit 1; }
           grep -q '^CONFIG_KSU_SUSFS=y' "$config" \
-            || { echo "CONFIG_KPROBES is not enabled"; exit 1; }
-          grep -q '^CONFIG_KSU_SUSFS_SUS_PATH=y' "$config" \
-            || { echo "CONFIG_KPROBE_EVENTS is not enabled"; exit 1; }
+            || { echo "CONFIG_KSU_SUSFS is not enabled"; exit 1; }
+          ! grep -q '^CONFIG_KSU_TRACEPOINT_HOOK=y' "$config" \
+            || { echo "Tracepoint hook selected instead of SUSFS Inline Hook"; exit 1; }
+          ! grep -q '^CONFIG_KSU_MANUAL_HOOK=y' "$config" \
+            || { echo "Manual hook selected instead of SUSFS Inline Hook"; exit 1; }
+          for option in CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT \
+            CONFIG_KSU_SUSFS_SUS_KSTAT CONFIG_KSU_SUSFS_SPOOF_UNAME \
+            CONFIG_KSU_SUSFS_ENABLE_LOG CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
+            CONFIG_KSU_SUSFS_OPEN_REDIRECT CONFIG_KSU_SUSFS_SUS_MAP \
+            CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
+            grep -q "^$option=y" "$config" || { echo "$option is not enabled"; exit 1; }
+          done
 
           unsigned=0
           for f in out/${{ inputs.device }}/dist/*.ko; do
@@ -295,7 +306,6 @@ jobs:
             fi
           done
           [ "$unsigned" -eq 0 ] || { echo "unsigned modules found"; exit 1; }
-
       - name: Resolve artifact list
         env:
           ARTIFACTS_INPUT: ${{ inputs.artifacts }}
@@ -324,7 +334,7 @@ jobs:
             cp "out/${{ inputs.device }}/dist/$f" "$GITHUB_WORKSPACE/artifacts/"
           done
           printf '%s\n' "${{ inputs.device }}" > "$GITHUB_WORKSPACE/artifacts/device.txt"
-          printf '%s\n' "${KSU_TAG}" > "$GITHUB_WORKSPACE/artifacts/version.txt"
+          printf '%s\n' "${BAKASU_SHA}" > "$GITHUB_WORKSPACE/artifacts/version.txt"
           ls -l "$GITHUB_WORKSPACE/artifacts"
 
       - name: Add install script
@@ -382,7 +392,7 @@ jobs:
           {
             printf '%s\n' '### AnyKernel3 Ramdisk Mod Script'
             printf '%s\n' "properties() { '"
-            printf 'kernel.string=KernelSU-Next for GrapheneOS (%s)\n' "${{ inputs.device }}"
+            printf 'kernel.string=BakaSU for GrapheneOS (%s)\n' "${{ inputs.device }}"
             printf '%s\n' 'do.devicecheck=1'
             printf '%s\n' 'do.modules=0'
             printf '%s\n' 'do.systemless=0'
@@ -416,7 +426,7 @@ jobs:
           }
 
           # system_dlkm/vendor_dlkm are logical partitions inside super and
-          # cannot be written in place while the device is booted (KernelSU-Next
+          # cannot be written in place while the device is booted (BakaSU
           # Manager / Kernel Flasher run in the running system and do not unmap
           # them). Replace them the way Kernel Flasher does: create a shadow
           # logical partition and swap it in; fall back to resizing when super
@@ -490,7 +500,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: bakasu-${{ env.KSU_TAG }}-${{ inputs.device }}-${{ github.run_number }}
+          name: bakasu-${{ env.BAKASU_SHA }}-${{ inputs.device }}-${{ github.run_number }}
           if-no-files-found: error
           retention-days: 30
           path: artifacts/
