@@ -28,7 +28,7 @@ diff --git a/kernel/selinux/selinux.h b/kernel/selinux/selinux.h
 index 8f74a72..0000000 100644
 --- a/kernel/selinux/selinux.h
 +++ b/kernel/selinux/selinux.h
-@@ -62,6 +62,8 @@ void susfs_set_ksu_sid(void);
+@@ -62,4 +62,6 @@ void susfs_set_ksu_sid(void);
  bool susfs_is_current_ksu_domain(void);
 +u32 ksu_get_su_sid(void);
 +u32 ksu_get_priv_app_sid(void);
@@ -61,7 +61,7 @@ diff --git a/kernel/feature/selinux_hide/selinux_hide.h b/kernel/feature/selinux
 index a758e00..0000000 100644
 --- a/kernel/feature/selinux_hide/selinux_hide.h
 +++ b/kernel/feature/selinux_hide/selinux_hide.h
-@@ -8,6 +8,7 @@
+@@ -8,5 +8,6 @@
  #include <linux/fs.h>
  
 +bool ksu_selinux_hide_is_running(void);
