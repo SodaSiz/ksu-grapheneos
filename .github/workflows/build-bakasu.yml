@@ -64,13 +64,13 @@ jobs:
             sudo modprobe lz4 2>/dev/null || true
             echo lz4 | sudo tee /sys/block/zram0/comp_algorithm >/dev/null 2>&1 || true
             echo 8589934592 | sudo tee /sys/block/zram0/disksize || true
-            sudo mkswap /dev/zram0 && sudo swapon /dev/zram0 || true
+            if sudo mkswap /dev/zram0; then sudo swapon /dev/zram0 || true; fi
           fi
           if [ -z "$(swapon --show --noheadings)" ]; then
             sudo fallocate -l 8G /mnt/extra-swapfile \
               || sudo dd if=/dev/zero of=/mnt/extra-swapfile bs=1M count=8192 status=none
             sudo chmod 600 /mnt/extra-swapfile
-            sudo mkswap /mnt/extra-swapfile && sudo swapon /mnt/extra-swapfile || true
+            if sudo mkswap /mnt/extra-swapfile; then sudo swapon /mnt/extra-swapfile || true; fi
           fi
           free -h
           swapon --show || true
@@ -125,7 +125,7 @@ jobs:
           fi
           test ! -e "$DRIVER_DIR/kernelsu"
           ln -s "$(realpath --relative-to="$DRIVER_DIR" "$PWD/KernelSU/kernel")" "$DRIVER_DIR/kernelsu"
-          grep -Fq 'obj-$(CONFIG_KSU) += kernelsu/' "$DRIVER_DIR/Makefile" \
+          grep -Fq "obj-\$(CONFIG_KSU) += kernelsu/" "$DRIVER_DIR/Makefile" \
             || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$DRIVER_DIR/Makefile"
           grep -Fq 'source "drivers/kernelsu/Kconfig"' "$DRIVER_DIR/Kconfig" \
             || sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' "$DRIVER_DIR/Kconfig"
