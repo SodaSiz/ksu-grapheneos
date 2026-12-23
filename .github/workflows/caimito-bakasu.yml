@@ -1,0 +1,40 @@
+name: Build caimito with BakaSU SUSFS (Pixel 9 / 9 Pro / 9 Pro XL)
+
+on:
+  workflow_dispatch:
+    inputs:
+      lto:
+        description: LTO mode
+        type: choice
+        options:
+          - thin
+          - full
+          - none
+        default: thin
+      bakasu_ref:
+        description: BakaSU commit/tag (default = pinned audited commit)
+        type: string
+        required: false
+        default: "4ccbfff022d30158990098e915066f10dc273534"
+      anykernel:
+        description: Bundle an AnyKernel3 flashable zip
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-caimito-bakasu
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-bakasu.yml
+    with:
+      device: caimito
+      device_names: caimito tokay caiman komodo
+      lto: ${{ inputs.lto || 'thin' }}
+      bakasu_ref: ${{ inputs.bakasu_ref || '4ccbfff022d30158990098e915066f10dc273534' }}
+      anykernel: ${{ inputs.anykernel || false }}
+      kernel_branch: "17-qpr2"
