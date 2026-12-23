@@ -9,6 +9,9 @@ on:
       - "patches/susfs/upstream/**"
       - "scripts/bakasu-mte-fix.py"
       - "scripts/apply-bakasu-ack-special-hooks.py"
+      - "scripts/bakasu-kernel-patches.py"
+      - ".github/workflows/build-bakasu.yml"
+      - ".github/workflows/caimito-bakasu.yml"
       - ".github/workflows/bakasu-preflight.yml"
   workflow_dispatch:
 
@@ -106,3 +109,22 @@ jobs:
           grep -Fq 'ksu_handle_sys_reboot' "$ack/kernel/reboot.c"
           grep -Fq 'ksu_handle_input_handle_event' "$ack/drivers/input/input.c"
           echo "PASS: GrapheneOS SUSFS and BakaSU inline-hook patches apply to the pinned ACK source."
+
+  workflow-syntax:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+      - name: Install pinned actionlint
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz \
+            | tar -xz -C "$RUNNER_TEMP" actionlint
+      - name: Validate BakaSU workflows
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/actionlint" \
+            .github/workflows/build-bakasu.yml \
+            .github/workflows/caimito-bakasu.yml \
+            .github/workflows/bakasu-preflight.yml
