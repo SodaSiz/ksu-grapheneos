@@ -95,11 +95,11 @@ diff --git a/kernel/Kbuild b/kernel/Kbuild
  ccflags-y += -Wno-declaration-after-statement -Wno-unused-function -Wno-unused-variable
  
 +ifeq ($(strip $(CONFIG_KSU_SUSFS)),y)
-+ifeq ($(shell test -e $(srctree)/fs/susfs.c; echo $?),0)
++ifneq ($(wildcard $(srctree)/fs/susfs.c),)
 +SUSFS_VERSION := $(shell sed -n 's/^#define SUSFS_VERSION[[:space:]]*//p' $(srctree)/include/linux/susfs.h | tr -d '"')
 +$(info -- KernelSU-Next SUSFS version: $(SUSFS_VERSION))
 +else
-+$(error CONFIG_KSU_SUSFS=y but fs/susfs.c is missing; apply the matching kernel SUSFS patch first)
++$(error CONFIG_KSU_SUSFS=y but $(srctree)/fs/susfs.c is missing; apply the matching kernel SUSFS patch first)
 +endif
 +endif
 +
