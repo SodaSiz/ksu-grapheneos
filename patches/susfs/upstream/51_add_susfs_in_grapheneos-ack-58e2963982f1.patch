@@ -2392,7 +2392,6 @@ index 755325a94..8347aff59 100644
  
 +#ifdef CONFIG_KSU_SUSFS
 +extern bool ksu_selinux_hide_is_running(void);
-+extern bool ksu_selinux_hide_enabled __read_mostly;
 +extern int susfs_security_context_str_to_sid(struct selinux_state *state,
 +				const char *scontext, u32 *sid, gfp_t gfp);
 +extern void susfs_security_compute_av_user(struct selinux_state *state,
