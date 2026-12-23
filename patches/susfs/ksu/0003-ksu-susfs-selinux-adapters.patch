@@ -19,6 +19,7 @@ diff --git a/kernel/selinux/selinux.h b/kernel/selinux/selinux.h
 +
 +/* Built-in SUSFS adapters; values are resolved from SELinux contexts. */
 +bool susfs_is_current_ksu_domain(void);
+bool ksu_selinux_hide_is_running(void);
 +u32 ksu_get_su_sid(void);
 +u32 ksu_get_priv_app_sid(void);
  
@@ -73,5 +74,18 @@ diff --git a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
  {
      return is_sid_match(cred, cached_zygote_sid, ZYGOTE_CONTEXT);
  }
+diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
+--- a/kernel/feature/selinux_hide.c
++++ b/kernel/feature/selinux_hide.c
+@@ -34,6 +34,11 @@ static DEFINE_MUTEX(selinux_hide_mutex);
+ static bool ksu_selinux_hide_enabled __read_mostly = false;
+ static bool ksu_selinux_hide_running __read_mostly = false;
+ 
++bool ksu_selinux_hide_is_running(void)
++{
++    return READ_ONCE(ksu_selinux_hide_running);
++}
++
+ enum sel_inos {
 --
 2.43.0
